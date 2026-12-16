@@ -1,0 +1,33 @@
+name: GhostWire CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  sdk-and-contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build & Test @ghostwire/bnb-nym-sdk
+        working-directory: packages/ghostwire-sdk
+        run: npm install --no-audit --no-fund && npm test
+      - name: Compile & Test GhostWireRegistry (Hardhat 10/10)
+        working-directory: contracts
+        run: npm install --no-audit --no-fund && npm test
+
+  web-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build Next.js App
+        working-directory: web
+        run: npm install --no-audit --no-fund && npm run build

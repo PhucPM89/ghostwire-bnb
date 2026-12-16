@@ -1,0 +1,12 @@
+{
+  "network": "bscTestnet",
+  "chainId": 97,
+  "deployer": "0xC98302d93a5F851bC31aFC75877432774B9938fF",
+  "deployedAt": "2026-12-16T22:05:06.606Z",
+  "contracts": {
+    "GhostWireRegistry": {
+      "address": "0xF1EDf8400391f5D3B6164d020F33BF02e4350f41",
+      "deployTxHash": "0xe31da2aecfe59915f81e89daf9900fdd83b33e2f063a000f467d13abe3d40eb9"
+    }
+  }
+}

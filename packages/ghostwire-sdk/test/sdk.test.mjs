@@ -1,0 +1,166 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  GhostWireEgressFirewall,
+  isNymBootstrapException,
+  buildEpochPinnedDecoyRing,
+  generateLocalVaultSalt,
+  simulateIntersectionAttack,
+  padJsonRpcPayload,
+  samplePoissonJitterMs,
+  BNB_NETWORKS,
+  renderRoutingReportMarkdown,
+} from '../dist/index.js';
+
+test('Audit-Hardened 7-Vector Firewall blocks clearnet & Trojan Nym-Gateway subdomain spoofing', async () => {
+  const verifiedGateways = new Set(['nym-exit-patacon4.patacon-nym.xyz']);
+  const fw = new GhostWireEgressFirewall({
+    allowNymBootstrapExceptions: true,
+    allowSameOrigin: false,
+    allowedNymGatewayHosts: [...verifiedGateways],
+  });
+  fw.install();
+
+  try {
+    // 1. Documented Nym Exception #1: validator.nymtech.net/api/v1/* ONLY
+    assert.equal(
+      isNymBootstrapException('fetch', 'https://validator.nymtech.net/api/v1/nym-nodes/described', verifiedGateways).allowed,
+      true
+    );
+    // Reject non-v1 or HTTP downgrade on validator.nymtech.net
+    assert.equal(
+      isNymBootstrapException('fetch', 'http://validator.nymtech.net/api/v1/nym-nodes/described', verifiedGateways).allowed,
+      false
+    );
+    // 2. Documented Nym Exception #2: ONLY topology-verified Nym Entry Gateway on 9000/9001
+    assert.equal(
+      isNymBootstrapException('websocket', 'wss://nym-exit-patacon4.patacon-nym.xyz:9001/', verifiedGateways).allowed,
+      true
+    );
+    // Audit Fix #1: Trojan subdomain spoof containing "nym" and "gateway" on port 9001 MUST be BLOCKED!
+    assert.equal(
+      isNymBootstrapException('websocket', 'wss://evil-nym-gateway.attacker.invalid:9001/', verifiedGateways).allowed,
+      false
+    );
+    // 3. Unauthorized clearnet BSC RPC MUST be rejected
+    assert.equal(
+      isNymBootstrapException('fetch', 'https://bsc-testnet-rpc.publicnode.com', verifiedGateways).allowed,
+      false
+    );
+    // 4. WebRTC STUN MUST ALWAYS be rejected
+    assert.equal(
+      isNymBootstrapException('webrtc', 'stun:stun.l.google.com:19302', verifiedGateways).allowed,
+      false
+    );
+
+    // 5. Run live 7-Vector Red-Team Leak Gauntlet (ALL 7 MUST BE BLOCKED!)
+    const probes = await fw.runRedTeamGauntlet();
+    assert.equal(probes.length, 7);
+    for (const p of probes) {
+      assert.equal(p.blocked, true, `Expected vector ${p.attackName} to be blocked, got: ${p.detail}`);
+    }
+    assert.ok(fw.getBlockedCount() >= 1);
+  } finally {
+    fw.uninstall();
+  }
+});
+
+test('Epoch-Pinned k-Anonymous Decoy Ring validates salt & defeats repeated-session Intersection Attack', () => {
+  const target = '0xC98302d93a5F851bC31aFC75877432774B9938fF';
+  const salt = generateLocalVaultSalt();
+  const epochId = '2026-W51';
+
+  // Audit Fix #5: Reject short/weak localSaltHex
+  assert.throws(() => buildEpochPinnedDecoyRing(target, { k: 8, localSaltHex: '0x1234', epochId }));
+
+  const r1 = buildEpochPinnedDecoyRing(target, { k: 8, localSaltHex: salt, epochId });
+  const r2 = buildEpochPinnedDecoyRing(target, { k: 8, localSaltHex: salt, epochId });
+  const r3 = buildEpochPinnedDecoyRing(target, { k: 8, localSaltHex: salt, epochId });
+
+  assert.equal(r1.k, 8);
+  assert.equal(r1.entropyBits, 3);
+  assert.equal(r1.ringFingerprint, r2.ringFingerprint);
+  assert.equal(r2.ringFingerprint, r3.ringFingerprint);
+  assert.equal(r1.shuffledAddresses[r1.targetIndex].toLowerCase(), target.toLowerCase());
+
+  const sim = simulateIntersectionAttack(target, 8, 10);
+  assert.equal(sim.naiveCompromised, true);
+  assert.equal(sim.epochPinnedIntersectionSize, 8);
+  assert.equal(sim.epochPinnedEntropyBits, 3);
+  assert.equal(sim.intersectionProofPassed, true);
+});
+
+test('Uniform 256B payload padding, bounded Poisson jitter, and disjoint BNB RPC pools', () => {
+  const p1 = padJsonRpcPayload({ jsonrpc: '2.0', id: 1, method: 'eth_blockNumber', params: [] }, 256);
+  const p2 = padJsonRpcPayload({ jsonrpc: '2.0', id: 2, method: 'eth_getBalance', params: ['0x0000000000000000000000000000000000001000', 'latest'] }, 256);
+  assert.equal(p1.length % 256, 0);
+  assert.equal(p2.length % 256, 0);
+  assert.equal(p1.length, p2.length);
+
+  for (let i = 0; i < 20; i++) {
+    const j = samplePoissonJitterMs(350, 1200);
+    assert.ok(j >= 80 && j <= 1200);
+  }
+
+  assert.notEqual(
+    BNB_NETWORKS['bsc-testnet'].readRpcPool[0],
+    BNB_NETWORKS['bsc-testnet'].broadcastRpcPool[0]
+  );
+
+  const md = renderRoutingReportMarkdown({
+    generatedAtIso: new Date().toISOString(),
+    sdkVersion: '1.1.0',
+    runtime: 'Node.js test',
+    outboundFlows: [
+      {
+        flowName: 'BSC Testnet eth_blockNumber',
+        destination: 'https://bsc-testnet-rpc.publicnode.com',
+        transport: 'NYM_MIXNET_5HOP',
+        purpose: 'Read latest block',
+        exceptionJustification: 'None (routed over mixnet)',
+      },
+    ],
+    ipComparison: {
+      clearnetEchoes: [{ provider: 'ipify', url: 'https://api.ipify.org', ip: '1.1.1.1', latencyMs: 100, ok: true }],
+      mixnetEchoes: [{ provider: 'ipify', url: 'https://api.ipify.org', ip: '185.100.86.122', latencyMs: 4200, ok: true }],
+      clearnetIp: '1.1.1.1',
+      mixnetExitIp: '185.100.86.122',
+      ipChanged: true,
+      multiEchoConsensus: true,
+      nymDirectoryMatch: {
+        matched: true,
+        nodeId: 2909,
+        hostname: 'exit-node.finland-17.nym.cat',
+        ed25519Key: 'EbcEA3QsUQn52CUCHFnPtkKD1vqV7MnYeCjDYeHvFUf4',
+        location: 'FI',
+        exitIprAddress: '8VY...',
+        exitNrAddress: 'GnU...',
+        buildVersion: '1.46.0',
+        lastPolled: '2026-12-16',
+        ipAddresses: ['185.100.86.122'],
+        directoryTotalNodes: 906,
+      },
+    },
+    bypassCheck: {
+      mechanism: '7-Vector Firewall + Node.js net.client.socket',
+      postBootstrapClearnetSockets: 0,
+      passed: true,
+    },
+    intersectionDefense: simulateIntersectionAttack('0xC98302d93a5F851bC31aFC75877432774B9938fF', 8, 5),
+    latencyFlows: [
+      {
+        flowId: 'flow-1',
+        flowName: 'BSC Testnet Block',
+        chain: 'BSC Testnet (97)',
+        rpcMethod: 'eth_blockNumber',
+        clearnetMs: 150,
+        mixnetMs: 5200,
+        overheadMs: 5050,
+        overheadRatio: 34.7,
+        verifiedResult: '#148886487',
+      },
+    ],
+  });
+  assert.ok(md.includes('Node #2909'));
+  assert.ok(md.includes('PASS (0 LEAKS)'));
+});

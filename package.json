@@ -1,0 +1,17 @@
+{
+  "name": "ghostwire-bnb-nym",
+  "version": "1.0.0",
+  "private": true,
+  "description": "GhostWire — Zero-Trust Cryptographically Attested, k-Anonymous Split-Circuit Nym Mixnet Firewall & BNB Stack SDK",
+  "type": "module",
+  "scripts": {
+    "test:sdk": "npm --prefix packages/ghostwire-sdk test",
+    "test:contracts": "npm --prefix contracts test",
+    "verify:nym": "node scripts/verify-nym-routing.mjs",
+    "build:web": "npm --prefix web run build"
+  },
+  "dependencies": {
+    "@nymproject/mix-fetch": "3.1.2",
+    "ethers": "^6.13.5"
+  }
+}

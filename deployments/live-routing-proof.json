@@ -1,0 +1,251 @@
+{
+  "generatedAtIso": "2026-12-16T22:14:50.950Z",
+  "sdkVersion": "1.1.0",
+  "runtime": "Node.js v24.22.3 + @nymproject/mix-fetch@3.1.2",
+  "tunnelBootMs": 5953,
+  "outboundFlows": [
+    {
+      "flowName": "Nym Topology Discovery (Bootstrap)",
+      "destination": "https://validator.nymtech.net/api/v1/*",
+      "transport": "CLEARNET_DOCUMENTED_EXCEPTION",
+      "purpose": "Fetch active Sphinx mixnodes & IPR exit directory for smolmix-wasm bootstrap",
+      "exceptionJustification": "Documented Nym bootstrap exception #1 (per nym.com/docs/developers/routing-report)"
+    },
+    {
+      "flowName": "Nym Entry Gateway Ingress Socket",
+      "destination": "wss://<verified-nym-entry-gateway>:9001/",
+      "transport": "CLEARNET_DOCUMENTED_EXCEPTION",
+      "purpose": "Encrypted Sphinx packet ingress into 5-hop Nym Mixnet",
+      "exceptionJustification": "Documented Nym bootstrap exception #2 (strictly pinned to live directory hosts)"
+    },
+    {
+      "flowName": "Multi-Echo Exit IP Audit",
+      "destination": "api.ipify.org / icanhazip.com / cloudflare.com/cdn-cgi/trace",
+      "transport": "NYM_MIXNET_5HOP",
+      "purpose": "Independent 3-service exit IP verification",
+      "exceptionJustification": "None (100% over 5-hop Nym Sphinx Mixnet)"
+    },
+    {
+      "flowName": "BSC Testnet Read Pool A (k=8 Decoy Ring)",
+      "destination": "https://bsc-testnet-rpc.publicnode.com",
+      "transport": "NYM_MIXNET_5HOP",
+      "purpose": "k-Anonymous eth_getBalance, eth_blockNumber, challenge & nonce reads",
+      "exceptionJustification": "None (100% over 5-hop Nym Sphinx Mixnet)"
+    },
+    {
+      "flowName": "BSC Testnet Broadcast Pool B (Split-Circuit TX)",
+      "destination": "https://bsc-testnet.drpc.org",
+      "transport": "NYM_MIXNET_5HOP",
+      "purpose": "Poisson-delayed raw signed EIP-712 attestation & BNB transfer broadcast",
+      "exceptionJustification": "None (100% over 5-hop Nym Sphinx Mixnet, disjoint from Read Pool A)"
+    },
+    {
+      "flowName": "BSC Mainnet (56) & opBNB (204) RPC",
+      "destination": "https://bsc-rpc.publicnode.com & https://opbnb-mainnet-rpc.bnbchain.org",
+      "transport": "NYM_MIXNET_5HOP",
+      "purpose": "Multi-network BNB Stack verification via mixGetUrl",
+      "exceptionJustification": "None (100% over 5-hop Nym Sphinx Mixnet)"
+    }
+  ],
+  "ipComparison": {
+    "clearnetEchoes": [
+      {
+        "provider": "api4.ipify.org",
+        "url": "https://api4.ipify.org?format=json",
+        "ip": "117.5.146.238",
+        "latencyMs": 438,
+        "ok": true
+      },
+      {
+        "provider": "ipv4.icanhazip.com",
+        "url": "https://ipv4.icanhazip.com",
+        "ip": "117.5.146.238",
+        "latencyMs": 141,
+        "ok": true
+      },
+      {
+        "provider": "checkip.amazonaws.com",
+        "url": "https://checkip.amazonaws.com",
+        "ip": "117.5.146.238",
+        "latencyMs": 132,
+        "ok": true
+      }
+    ],
+    "mixnetEchoes": [
+      {
+        "provider": "api4.ipify.org",
+        "url": "https://api4.ipify.org?format=json",
+        "ip": "193.70.87.192",
+        "latencyMs": 8408,
+        "ok": true
+      },
+      {
+        "provider": "ipv4.icanhazip.com",
+        "url": "https://ipv4.icanhazip.com",
+        "ip": "193.70.87.192",
+        "latencyMs": 8554,
+        "ok": true
+      },
+      {
+        "provider": "checkip.amazonaws.com",
+        "url": "https://checkip.amazonaws.com",
+        "ip": "193.70.87.192",
+        "latencyMs": 7803,
+        "ok": true
+      }
+    ],
+    "clearnetIp": "117.5.146.238",
+    "mixnetExitIp": "193.70.87.192",
+    "ipChanged": true,
+    "multiEchoConsensus": true,
+    "nymDirectoryMatch": {
+      "matched": true,
+      "nodeId": 2836,
+      "hostname": "",
+      "ed25519Key": "FEhajMjkg12Jn1cxPFxsa5eCqVXEW9ig6Gsg3Hs8ExTp",
+      "location": "FR",
+      "exitIprAddress": "88duXMDmV5QSmcx8S2ioVxy4Abchnxtg33GcoabqhPkz.EmCkGRHkpkC3nrt4vemdepkivb7DmFpcS4uLUigotEMC@FEhajMjkg12Jn1cxPFxsa5eCqVXEW9ig6Gsg3Hs8ExTp",
+      "exitNrAddress": "3JhZhYLbTNDCkcAc9KqbTgr2L7AbXY9GPBoFa5vqJiGt.GpGU63aw9Z542QV4Mh4wfCes1RqNUduBQs2aVJmMCCDE@FEhajMjkg12Jn1cxPFxsa5eCqVXEW9ig6Gsg3Hs8ExTp",
+      "buildVersion": "1.46.0",
+      "lastPolled": "2026-12-16 22:07:36.570287946 +00:00:00",
+      "ipAddresses": [
+        "193.70.87.192"
+      ],
+      "directoryTotalNodes": 905
+    }
+  },
+  "bypassCheck": {
+    "mechanism": "7-Vector Fail-Closed Browser Egress Firewall + Node.js diagnostics_channel (net.client.socket)",
+    "postBootstrapClearnetSockets": 0,
+    "redTeamProbes": [
+      {
+        "vector": "fetch",
+        "attackName": "Direct Clearnet BSC RPC fetch()",
+        "target": "https://bsc-testnet-rpc.publicnode.com",
+        "blocked": true,
+        "detail": "[GhostWire Firewall] Fail-closed firewall blocked clearnet fetch egress to https://bsc-testnet-rpc.publicnode.com"
+      },
+      {
+        "vector": "xhr",
+        "attackName": "XMLHttpRequest Clearnet IP Probe",
+        "target": "https://api.ipify.org?format=json",
+        "blocked": true,
+        "detail": "Fail-closed firewall blocked clearnet xhr egress to https://api.ipify.org?format=json"
+      },
+      {
+        "vector": "websocket",
+        "attackName": "Clearnet BSC WebSocket Bypass",
+        "target": "wss://bsc-testnet-rpc.publicnode.com",
+        "blocked": true,
+        "detail": "[GhostWire Firewall] Blocked unverified WebSocket host (bsc-testnet-rpc.publicnode.com:default) — not in live Nym gateway directory"
+      },
+      {
+        "vector": "websocket",
+        "attackName": "Trojan Nym-Gateway Subdomain Spoof (:9001)",
+        "target": "wss://evil-nym-gateway.attacker.invalid:9001/",
+        "blocked": true,
+        "detail": "[GhostWire Firewall] Blocked unverified WebSocket host (evil-nym-gateway.attacker.invalid:9001) — not in live Nym gateway directory"
+      },
+      {
+        "vector": "sendBeacon",
+        "attackName": "navigator.sendBeacon Background Exfil",
+        "target": "https://telemetry.clearnet-tracker.invalid/ping",
+        "blocked": true,
+        "detail": "Fail-closed firewall blocked clearnet sendBeacon egress to https://telemetry.clearnet-tracker.invalid/ping"
+      },
+      {
+        "vector": "eventSource",
+        "attackName": "EventSource SSE Metadata Stream",
+        "target": "https://stream.clearnet-rpc.invalid/events",
+        "blocked": true,
+        "detail": "Fail-closed firewall blocked clearnet eventSource egress to https://stream.clearnet-rpc.invalid/events"
+      },
+      {
+        "vector": "webrtc",
+        "attackName": "WebRTC STUN/ICE Clearnet IP Leak",
+        "target": "stun:stun.l.google.com:19302",
+        "blocked": true,
+        "detail": "WebRTC RTCPeerConnection blocked (prevents STUN/ICE clearnet IP leak)"
+      }
+    ],
+    "passed": true
+  },
+  "intersectionDefense": {
+    "refreshes": 10,
+    "k": 8,
+    "naiveRandomIntersectionSize": 1,
+    "naiveCompromised": true,
+    "epochPinnedIntersectionSize": 8,
+    "epochPinnedEntropyBits": 3,
+    "intersectionProofPassed": true
+  },
+  "latencyFlows": [
+    {
+      "flowId": "flow-1",
+      "flowName": "BSC Testnet Live Block & Challenge",
+      "chain": "BSC Testnet (97)",
+      "rpcMethod": "eth_blockNumber",
+      "clearnetMs": 149,
+      "mixnetMs": 8092,
+      "overheadMs": 7943,
+      "overheadRatio": 54.31,
+      "verifiedResult": "#148888792"
+    },
+    {
+      "flowId": "flow-2",
+      "flowName": "k=8 Epoch-Pinned Anonymous Balance Batch",
+      "chain": "BSC Testnet (97)",
+      "rpcMethod": "eth_getBalance (8x padded 256B)",
+      "clearnetMs": 161,
+      "mixnetMs": 1376,
+      "overheadMs": 1215,
+      "overheadRatio": 8.55,
+      "verifiedResult": "0.0788 tBNB (1024B)"
+    },
+    {
+      "flowId": "flow-3",
+      "flowName": "BSC Mainnet Head Verification",
+      "chain": "BSC Mainnet (56)",
+      "rpcMethod": "eth_blockNumber",
+      "clearnetMs": 142,
+      "mixnetMs": 8182,
+      "overheadMs": 8040,
+      "overheadRatio": 57.62,
+      "verifiedResult": "#139759426"
+    },
+    {
+      "flowId": "flow-4",
+      "flowName": "opBNB Mainnet L2 Head Verification",
+      "chain": "opBNB Mainnet (204)",
+      "rpcMethod": "eth_blockNumber",
+      "clearnetMs": 415,
+      "mixnetMs": 7565,
+      "overheadMs": 7150,
+      "overheadRatio": 18.23,
+      "verifiedResult": "#217369364"
+    }
+  ],
+  "onChainAttestation": {
+    "chainId": 97,
+    "registryAddress": "0xF1EDf8400391f5D3B6164d020F33BF02e4350f41",
+    "txHash": "0x22cae52c04ea518c93b790ce6413033db19897f01521fe75ff7f385297f8b12e",
+    "challengeBlockNumber": 148888830,
+    "challengeBlockHash": "0x4a9c52ed74436016b9954c21e34277e720b6453d590048b896722503759dbaf0",
+    "transcriptHash": "0xa8d85755298449b0e7ddfbcdd46fa8c8c2c1617e308baa148ddf7fb912f11644",
+    "readEndpoint": "https://bsc-testnet-rpc.publicnode.com",
+    "broadcastEndpoint": "https://bsc-testnet.drpc.org",
+    "endpointsDisjoint": true,
+    "poissonDelayMs": 116,
+    "broadcastMixnetMs": 7565
+  },
+  "splitTransferTx": {
+    "txHash": "0x91cc563fecfe2b629b035fbcf991b4f88ae5eb86aefbacdfa0ffe48c79006d6d",
+    "from": "0xC98302d93a5F851bC31aFC75877432774B9938fF",
+    "to": "0xF1EDf8400391f5D3B6164d020F33BF02e4350f41",
+    "nonceReadEndpoint": "https://bsc-testnet-rpc.publicnode.com",
+    "broadcastEndpoint": "https://bsc-testnet.drpc.org",
+    "endpointsDisjoint": true,
+    "poissonDelayMs": 215,
+    "broadcastMixnetMs": 872
+  }
+}
