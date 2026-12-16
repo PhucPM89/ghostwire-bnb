@@ -236,24 +236,65 @@ export default function GhostWireDashboard() {
       const c3 = await rpcCall(fetch, 'https://bsc-rpc.publicnode.com', { jsonrpc: '2.0', id: 3, method: 'eth_blockNumber', params: [] });
       const c4 = await rpcCall(fetch, 'https://opbnb-mainnet-rpc.bnbchain.org', { jsonrpc: '2.0', id: 4, method: 'eth_blockNumber', params: [] });
 
-      // Phase 2: Boot REAL smolmix-wasm Web Worker inside Chrome!
-      setMixStatus('Phase 2/4: Bootstrapping 5-hop Nym Sphinx Mixnet inside Chrome Web Worker (smolmix-wasm)...');
+      // Phase 2: Boot or reuse REAL smolmix-wasm Web Worker inside Chrome!
+      setMixStatus('Phase 2/4: Checking / Bootstrapping 5-hop Nym Sphinx Mixnet inside Chrome Web Worker (smolmix-wasm)...');
       const nymMod = await import('@nymproject/mix-fetch');
       const tb = performance.now();
-      await nymMod.setupMixTunnel({
-        disableCoverTraffic: false,
-        disablePoissonTraffic: false,
-        connectTimeoutMs: 30_000,
-      });
+      let existingState: { state?: string } | null = null;
+      try {
+        existingState = (await nymMod.getTunnelState()) as { state?: string } | null;
+      } catch {
+        existingState = null;
+      }
+
+      if (existingState?.state !== 'ready') {
+        try {
+          await nymMod.setupMixTunnel({
+            disableCoverTraffic: false,
+            disablePoissonTraffic: false,
+            connectTimeoutMs: 30_000,
+          });
+        } catch (setupErr) {
+          const msg = setupErr instanceof Error ? setupErr.message : String(setupErr);
+          if (!msg.toLowerCase().includes('already initialised')) {
+            throw setupErr;
+          }
+        }
+      }
       const bootMs = Math.round(performance.now() - tb);
 
       // Re-arm Fail-Closed Firewall AFTER Nym tunnel bootstrap!
       fwRef.current?.arm();
       setFirewallArmed(true);
 
+      // Helper with 1 clean automatic retry on transient 5-hop Sphinx IPR timeout
+      const mixFetchRetry = async (url: string, init: RequestInit) => {
+        try {
+          return await nymMod.mixFetch(url, init);
+        } catch (firstErr) {
+          const m = firstErr instanceof Error ? firstErr.message : String(firstErr);
+          if (m.toLowerCase().includes('timed out')) {
+            return await nymMod.mixFetch(url, init);
+          }
+          throw firstErr;
+        }
+      };
+
+      const mixRpcCall = async (url: string, bodyObj: object) => {
+        const t0 = performance.now();
+        const r = await mixFetchRetry(url, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: padJsonRpc256(bodyObj),
+          signal: AbortSignal.timeout(45_000),
+        });
+        const j = await r.json();
+        return { j, ms: Math.round(performance.now() - t0) };
+      };
+
       // Phase 3: Exit IP over Nym Mixnet + live validator.nymtech.net match
       setMixStatus('Phase 3/4: Verifying 5-hop Nym Exit IP & matching against validator.nymtech.net...');
-      const mIpRes = await nymMod.mixFetch('https://api4.ipify.org?format=json', { signal: AbortSignal.timeout(35_000) });
+      const mIpRes = await mixFetchRetry('https://api4.ipify.org?format=json', { signal: AbortSignal.timeout(35_000) });
       const mixnetExitIp = ((await mIpRes.json()) as { ip: string }).ip;
 
       const dirLookupRes = await fetch(`/api/nym-directory?ip=${encodeURIComponent(mixnetExitIp)}`);
@@ -264,7 +305,7 @@ export default function GhostWireDashboard() {
 
       // Phase 4: Execute 4 real BNB Chain flows directly through Chrome's Nym Mixnet Worker!
       setMixStatus('Phase 4/4: Running 4 live BNB Chain RPC flows (BSC Testnet, k=8 Decoy Ring, BSC Mainnet, opBNB) over Nym...');
-      const m1 = await rpcCall(nymMod.mixFetch, 'https://bsc-testnet-rpc.publicnode.com', { jsonrpc: '2.0', id: 11, method: 'eth_blockNumber', params: [] });
+      const m1 = await mixRpcCall('https://bsc-testnet-rpc.publicnode.com', { jsonrpc: '2.0', id: 11, method: 'eth_blockNumber', params: [] });
 
       // Flow 2: k=8 Epoch-Pinned Decoy Ring batch over Nym Mixnet!
       const ring = buildEpochPinnedRingBrowser(AUDITOR_ADDRESS, generateSaltHex(), '2026-W51', 8);
@@ -276,7 +317,7 @@ export default function GhostWireDashboard() {
       }));
       const paddedStr = padJsonRpc256(batchBody);
       const tm2 = performance.now();
-      const m2Res = await nymMod.mixFetch('https://bsc-testnet-rpc.publicnode.com', {
+      const m2Res = await mixFetchRetry('https://bsc-testnet-rpc.publicnode.com', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: paddedStr,
@@ -287,8 +328,8 @@ export default function GhostWireDashboard() {
       const balHex = m2Arr.find((x) => x.id === ring.targetIndex + 1)?.result ?? '0x0';
       const balBnb = (Number(BigInt(balHex)) / 1e18).toFixed(4);
 
-      const m3 = await rpcCall(nymMod.mixFetch, 'https://bsc-rpc.publicnode.com', { jsonrpc: '2.0', id: 13, method: 'eth_blockNumber', params: [] });
-      const m4 = await rpcCall(nymMod.mixFetch, 'https://opbnb-mainnet-rpc.bnbchain.org', { jsonrpc: '2.0', id: 14, method: 'eth_blockNumber', params: [] });
+      const m3 = await mixRpcCall('https://bsc-rpc.publicnode.com', { jsonrpc: '2.0', id: 13, method: 'eth_blockNumber', params: [] });
+      const m4 = await mixRpcCall('https://opbnb-mainnet-rpc.bnbchain.org', { jsonrpc: '2.0', id: 14, method: 'eth_blockNumber', params: [] });
 
       setBrowserRun({
         bootMs,
@@ -839,16 +880,24 @@ export default function GhostWireDashboard() {
 
               <div className="grid md:grid-cols-3 gap-4">
                 <div className="space-y-1.5">
-                  <label className="text-xs text-slate-400">Target BSC Wallet Address</label>
+                  <label htmlFor="kanon-target-address" className="text-xs text-slate-400">
+                    Target BSC Wallet Address
+                  </label>
                   <input
+                    id="kanon-target-address"
+                    name="targetAddress"
                     value={targetInput}
                     onChange={(e) => setTargetInput(e.target.value)}
                     className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs mono text-white"
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="text-xs text-slate-400">Anonymity Ring Size k = {kVal} (log₂(k) = {Math.log2(kVal).toFixed(2)} bits)</label>
+                  <label htmlFor="kanon-ring-size" className="text-xs text-slate-400">
+                    Anonymity Ring Size k = {kVal} (log₂(k) = {Math.log2(kVal).toFixed(2)} bits)
+                  </label>
                   <input
+                    id="kanon-ring-size"
+                    name="ringSize"
                     type="range"
                     min={2}
                     max={16}
@@ -858,9 +907,13 @@ export default function GhostWireDashboard() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="text-xs text-slate-400">Repeated Wallet Refreshes = {refreshCount}x</label>
+                  <label htmlFor="kanon-refresh-count" className="text-xs text-slate-400">
+                    Repeated Wallet Refreshes = {refreshCount}x
+                  </label>
                   <div className="flex items-center gap-3">
                     <input
+                      id="kanon-refresh-count"
+                      name="refreshCount"
                       type="range"
                       min={2}
                       max={20}
