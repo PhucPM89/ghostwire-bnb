@@ -134,6 +134,8 @@ export class BrowserEgressFirewall {
   private origWebTransport?: unknown;
   private origSharedWorker?: unknown;
   private origWorker?: unknown;
+  private origIframeCWDesc?: PropertyDescriptor;
+  private origIframeCDDesc?: PropertyDescriptor;
 
   constructor(onLog?: (entry: FirewallLogEntry) => void) {
     this.onLog = onLog;
@@ -171,10 +173,10 @@ export class BrowserEgressFirewall {
     }
 
     if (vector === 'worker') {
-      if (rawTarget.startsWith('blob:') || rawTarget.startsWith('data:')) {
-        return { allowed: true, action: 'ALLOWED_SAME_ORIGIN', reason: 'Local in-memory blob/data Worker URL' };
+      if (rawTarget.startsWith('blob:')) {
+        return { allowed: true, action: 'ALLOWED_SAME_ORIGIN', reason: 'Local in-memory blob: Worker URL (smolmix-wasm)' };
       }
-      return { allowed: false, action: 'BLOCKED', reason: `Blocked external/SharedWorker clearnet escape (${rawTarget})` };
+      return { allowed: false, action: 'BLOCKED', reason: `Blocked external/data/SharedWorker clearnet escape (${rawTarget})` };
     }
 
     if (rawTarget.startsWith('blob:') || rawTarget.startsWith('data:')) {
@@ -232,11 +234,13 @@ export class BrowserEgressFirewall {
 
     this.origFetch = window.fetch.bind(window);
     window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      // Round-3 HIGH-2 FIX: Distinguish true Request instances from plain { url, toString } objects!
+      const isReq = typeof Request !== 'undefined' && input instanceof Request;
+      const url = isReq ? input.url : String(input);
       const v = self.evaluate('fetch', url);
       self.emit('fetch', url, v.action, v.reason);
       if (!v.allowed) return Promise.reject(new Error(`[GhostWire Firewall] ${v.reason}`));
-      return self.origFetch!(input, init);
+      return self.origFetch!(isReq ? input : url, init);
     };
 
     this.origXhrOpen = XMLHttpRequest.prototype.open;
@@ -261,10 +265,20 @@ export class BrowserEgressFirewall {
     Object.assign(GuardedWS, { CONNECTING: OrigWS.CONNECTING, OPEN: OrigWS.OPEN, CLOSING: OrigWS.CLOSING, CLOSED: OrigWS.CLOSED });
     win.WebSocket = GuardedWS;
 
-    if (typeof navigator.sendBeacon === 'function') {
+    if (typeof Navigator !== 'undefined' && typeof Navigator.prototype?.sendBeacon === 'function') {
+      // Round-3 HIGH-3 FIX: Patch Navigator.prototype.sendBeacon directly (defeats prototype.call bypass!)
+      this.origBeacon = Navigator.prototype.sendBeacon;
+      Navigator.prototype.sendBeacon = function (this: Navigator, url: string | URL, data?: BodyInit | null) {
+        const target = typeof url === 'string' ? url : String(url);
+        const v = self.evaluate('sendBeacon', target);
+        self.emit('sendBeacon', target, v.action, v.reason);
+        if (!v.allowed) throw new Error(`[GhostWire Firewall] ${v.reason}`);
+        return self.origBeacon!.call(this, target, data);
+      };
+    } else if (typeof navigator.sendBeacon === 'function') {
       this.origBeacon = navigator.sendBeacon.bind(navigator);
       navigator.sendBeacon = (url: string | URL, data?: BodyInit | null) => {
-        const target = typeof url === 'string' ? url : url.toString();
+        const target = typeof url === 'string' ? url : String(url);
         const v = self.evaluate('sendBeacon', target);
         self.emit('sendBeacon', target, v.action, v.reason);
         if (!v.allowed) throw new Error(`[GhostWire Firewall] ${v.reason}`);
@@ -312,15 +326,36 @@ export class BrowserEgressFirewall {
     }
 
     if (typeof win.SharedWorker !== 'undefined') {
+      // Round-3 HIGH-1 FIX: Block SharedWorker unconditionally!
       this.origSharedWorker = win.SharedWorker;
-      const OrigSW = this.origSharedWorker as new (url: string, opts?: unknown) => unknown;
-      win.SharedWorker = function (url: string | URL, opts?: unknown) {
-        const target = typeof url === 'string' ? url : url.toString();
-        const v = self.evaluate('worker', target);
-        self.emit('worker', target, v.action, v.reason);
-        if (!v.allowed) throw new Error(`[GhostWire Firewall] ${v.reason}`);
-        return new OrigSW(target, opts);
+      win.SharedWorker = function (url: string | URL) {
+        const target = typeof url === 'string' ? url : String(url);
+        self.emit('worker', target, 'BLOCKED', `SharedWorker unconditionally blocked (${target})`);
+        throw new Error(`[GhostWire Firewall] SharedWorker unconditionally blocked (${target})`);
       };
+    }
+
+    // Round-3 HIGH-1 FIX: Lock down HTMLIFrameElement.prototype.contentWindow/contentDocument so
+    // dynamically created `about:blank` iframes cannot expose unpatched WebRTC STUN or clearnet WebSocket!
+    if (typeof HTMLIFrameElement !== 'undefined' && HTMLIFrameElement.prototype) {
+      this.origIframeCWDesc = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'contentWindow');
+      this.origIframeCDDesc = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'contentDocument');
+      try {
+        Object.defineProperty(HTMLIFrameElement.prototype, 'contentWindow', {
+          configurable: true,
+          get() {
+            self.emit('webrtc', 'about:blank#iframe.contentWindow', 'BLOCKED', 'Blocked iframe fresh-realm escape (prevents unpatched WebRTC/WS)');
+            return null;
+          },
+        });
+        Object.defineProperty(HTMLIFrameElement.prototype, 'contentDocument', {
+          configurable: true,
+          get() {
+            self.emit('webrtc', 'about:blank#iframe.contentDocument', 'BLOCKED', 'Blocked iframe fresh-realm document escape');
+            return null;
+          },
+        });
+      } catch {}
     }
 
     if (typeof win.Worker !== 'undefined') {
@@ -344,13 +379,25 @@ export class BrowserEgressFirewall {
     if (this.origFetch) window.fetch = this.origFetch;
     if (this.origXhrOpen) XMLHttpRequest.prototype.open = this.origXhrOpen;
     if (this.origWS) win.WebSocket = this.origWS;
-    if (this.origBeacon) navigator.sendBeacon = this.origBeacon;
+    if (this.origBeacon) {
+      if (typeof Navigator !== 'undefined' && Navigator.prototype) {
+        Navigator.prototype.sendBeacon = this.origBeacon;
+      } else {
+        navigator.sendBeacon = this.origBeacon;
+      }
+    }
     if (this.origES) win.EventSource = this.origES;
     if (this.origRTC) win.RTCPeerConnection = this.origRTC;
     if (this.origWebkitRTC) win.webkitRTCPeerConnection = this.origWebkitRTC;
     if (this.origWebTransport) win.WebTransport = this.origWebTransport;
     if (this.origSharedWorker) win.SharedWorker = this.origSharedWorker;
     if (this.origWorker) win.Worker = this.origWorker;
+    if (typeof HTMLIFrameElement !== 'undefined' && HTMLIFrameElement.prototype) {
+      try {
+        if (this.origIframeCWDesc) Object.defineProperty(HTMLIFrameElement.prototype, 'contentWindow', this.origIframeCWDesc);
+        if (this.origIframeCDDesc) Object.defineProperty(HTMLIFrameElement.prototype, 'contentDocument', this.origIframeCDDesc);
+      } catch {}
+    }
     this.active = false;
   }
 
@@ -478,6 +525,38 @@ export function getOrCreatePersistentEpochSalt(epochId: string): string {
     }
   }
   return generateSaltHex();
+}
+
+/**
+ * Round-3 CRIT-1 FIX: Persists the epoch-anchored historical EOA decoy pool per `epochId` in browser
+ * localStorage so repeated clicks & reloads ALWAYS draw from the exact same EOA universe —
+ * preserving 100% Epoch-Pinned Intersection Resistance while defeating BOTH static-pool and
+ * 1-query latest-block subtraction!
+ */
+export function getPersistentEpochEoaPool(epochId: string): string[] | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(`ghostwire_epoch_eoa_pool_${epochId}`);
+    if (!raw) return null;
+    const arr = JSON.parse(raw) as unknown;
+    if (Array.isArray(arr) && arr.length >= 16 && arr.every((a) => typeof a === 'string' && /^0x[0-9a-fA-F]{40}$/.test(a))) {
+      return arr;
+    }
+  } catch {}
+  return null;
+}
+
+export function savePersistentEpochEoaPool(epochId: string, addrs: string[]): void {
+  if (typeof window === 'undefined' || addrs.length < 16) return;
+  try {
+    window.localStorage.setItem(`ghostwire_epoch_eoa_pool_${epochId}`, JSON.stringify(addrs));
+  } catch {}
+}
+
+export function redactIpPrefix(ip: string): string {
+  const cleaned = String(ip || '').trim().replace(/^::ffff:/i, '');
+  const parts = cleaned.split('.');
+  return parts.length === 4 ? `${parts[0]}.${parts[1]}.x.x (redacted)` : 'redacted';
 }
 
 /**

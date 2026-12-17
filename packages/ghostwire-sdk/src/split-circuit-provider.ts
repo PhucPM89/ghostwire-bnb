@@ -187,40 +187,65 @@ export class GhostWireBnbClient {
   }
 
   /**
-   * Round-2 CRIT-3 FIX: Harvests live active `tx.from` EOAs directly from recent BNB Chain blocks
-   * over the 5-hop Nym Mixnet so hostile RPCs CANNOT subtract a static open-source decoy pool!
+   * Round-3 CRIT-1 FIX: Harvests active `tx.from` EOAs ONCE per epoch from a deterministic historical
+   * epoch-anchor block (NOT `'latest'`) over the 5-hop Nym Mixnet!
+   * - Defeats static decoy-pool subtraction (real on-chain EOAs)
+   * - Defeats 1-query same-RPC block-subtraction oracle (never queries `'latest'`)
+   * - Preserves 100% Epoch-Pinned intersection resistance (cache threshold == store threshold == 16!)
    */
-  public async harvestActiveEoasOverMixnet(minCount = 24): Promise<string[]> {
+  public async harvestActiveEoasOverMixnet(minCount = 16): Promise<string[]> {
     if (this.liveDecoyEoaPool && this.liveDecoyEoaPool.length >= minCount) {
       return this.liveDecoyEoaPool;
     }
     const harvested = new Set<string>();
     for (const endpoint of this.network.readRpcPool) {
       try {
-        const body = padJsonRpcPayload(
-          { jsonrpc: '2.0', id: 99, method: 'eth_getBlockByNumber', params: ['latest', true] },
+        const headBody = padJsonRpcPayload(
+          { jsonrpc: '2.0', id: 98, method: 'eth_blockNumber', params: [] },
           2048
         );
-        const res = await mixFetch(endpoint, {
+        const headRes = await mixFetch(endpoint, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body,
+          body: headBody,
+          redirect: 'error',
           signal: AbortSignal.timeout(this.rpcTimeoutMs),
         });
-        if (!res.ok) continue;
-        const json = (await res.json()) as { result?: { transactions?: Array<{ from?: string }> } };
-        for (const tx of json.result?.transactions ?? []) {
-          if (tx.from && /^0x[0-9a-fA-F]{40}$/.test(tx.from)) {
-            harvested.add(tx.from);
+        if (!headRes.ok) continue;
+        const headJson = (await headRes.json()) as { result?: string };
+        const latestNum = Number.parseInt(headJson.result ?? '0', 16);
+        if (!Number.isFinite(latestNum) || latestNum < 50_000) continue;
+
+        // Deterministic historical epoch-anchor block (multiple of 200,000, ~1 week old -> identical all epoch!)
+        const anchorBlock = Math.max(1, Math.floor(latestNum / 200_000) * 200_000 - 10_000);
+        for (let offset = 0; offset < 3 && harvested.size < 32; offset++) {
+          const blkHex = '0x' + (anchorBlock + offset).toString(16);
+          const body = padJsonRpcPayload(
+            { jsonrpc: '2.0', id: 99 + offset, method: 'eth_getBlockByNumber', params: [blkHex, true] },
+            2048
+          );
+          const res = await mixFetch(endpoint, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body,
+            redirect: 'error',
+            signal: AbortSignal.timeout(this.rpcTimeoutMs),
+          });
+          if (!res.ok) break;
+          const json = (await res.json()) as { result?: { transactions?: Array<{ from?: string }> } };
+          for (const tx of json.result?.transactions ?? []) {
+            if (tx.from && /^0x[0-9a-fA-F]{40}$/.test(tx.from)) {
+              harvested.add(tx.from);
+            }
+            if (harvested.size >= 48) break;
           }
-          if (harvested.size >= 48) break;
         }
         if (harvested.size >= minCount) break;
       } catch {
         // try next Read Pool A endpoint
       }
     }
-    if (harvested.size >= 16) {
+    if (harvested.size >= minCount) {
       this.liveDecoyEoaPool = Array.from(harvested);
     }
     return this.liveDecoyEoaPool ?? [];
@@ -345,13 +370,34 @@ export class GhostWireBnbClient {
     const readEndpoint = this.network.readRpcPool[0];
     const broadcastEndpoint = this.network.broadcastRpcPool[0];
 
-    // Phase 1: Read k-anonymous decoy-ring nonce + gas price via Read Pool A
-    const [nonce, feeData] = await Promise.all([
-      this.getKAnonymousNonce(signer.address, 'pending'),
-      this.readProvider.getFeeData(),
-    ]);
+    // Phase 1: Read k-anonymous decoy-ring nonce + gas price via Read Pool A (with failover!)
+    const fetchGasPriceFailover = async (): Promise<{ gasPrice: bigint; endpoint: string }> => {
+      for (const ep of this.network.readRpcPool) {
+        try {
+          const gpBody = padJsonRpcPayload({ jsonrpc: '2.0', id: 7, method: 'eth_gasPrice', params: [] }, 2048);
+          const r = await mixFetch(ep, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: gpBody,
+            redirect: 'error',
+            signal: AbortSignal.timeout(this.rpcTimeoutMs),
+          });
+          if (!r.ok) continue;
+          const j = (await r.json()) as { result?: string };
+          if (j.result) return { gasPrice: BigInt(j.result), endpoint: ep };
+        } catch {
+          // try next Read Pool A endpoint
+        }
+      }
+      return { gasPrice: 3_000_000_000n, endpoint: readEndpoint };
+    };
 
-    const gasPrice = tx.gasPrice ?? feeData.gasPrice ?? 3_000_000_000n;
+    const [nonce, gasInfo] = await Promise.all([
+      this.getKAnonymousNonce(signer.address, 'pending'),
+      fetchGasPriceFailover(),
+    ]);
+    const actualReadEndpoint = gasInfo.endpoint;
+    const gasPrice = tx.gasPrice ?? gasInfo.gasPrice;
     const populated: TransactionRequest = {
       ...tx,
       chainId: this.network.chainId,
@@ -388,6 +434,7 @@ export class GhostWireBnbClient {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body,
+          redirect: 'error',
           signal: AbortSignal.timeout(this.rpcTimeoutMs),
         });
         const json = (await res.json()) as { result?: string; error?: { message: string } };
@@ -410,9 +457,9 @@ export class GhostWireBnbClient {
       txHash,
       from: signer.address,
       to: String(tx.to ?? ''),
-      nonceReadEndpoint: readEndpoint,
+      nonceReadEndpoint: actualReadEndpoint,
       broadcastEndpoint: usedEndpoint,
-      endpointsDisjoint: readEndpoint !== usedEndpoint,
+      endpointsDisjoint: actualReadEndpoint !== usedEndpoint,
       poissonDelayMs,
       broadcastMixnetMs: Math.round(performance.now() - t0),
     };

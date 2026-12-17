@@ -36,7 +36,7 @@ export async function GET(request: Request) {
   }
   try {
     const xff = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || '';
-    let rawIp = xff.split(',')[0]?.trim() || '';
+    let rawIp = (xff.split(',')[0]?.trim() || '').replace(/^::ffff:/i, '');
     if (!rawIp || rawIp === '::1' || rawIp === '127.0.0.1') {
       const ipRes = await fetch('https://api4.ipify.org?format=json', { signal: AbortSignal.timeout(8_000) });
       rawIp = ((await ipRes.json()) as { ip?: string }).ip ?? 'unknown';

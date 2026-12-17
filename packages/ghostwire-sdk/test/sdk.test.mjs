@@ -195,3 +195,26 @@ test('Tri-Transport Smolmix exports (mixFetch + mixDNS + MixWebSocket) share uni
   assert.equal(typeof resolveBnbRpcsViaMixDns, 'function');
   assert.equal(typeof subscribeBnbNewHeadsOverMixnet, 'function');
 });
+
+test('Round-3 Kill [HIGH-2]: fetch() plain-object { url, toString } confusion & stateful TOCTOU URL are HARD-BLOCKED', async () => {
+  const fw = new GhostWireEgressFirewall({ allowNymBootstrapExceptions: true, allowSameOrigin: false });
+  fw.install();
+  try {
+    // Plain object spoofing .url to validator.nymtech.net while toString() returns clearnet BSC RPC!
+    const spoofObj = {
+      url: 'https://validator.nymtech.net/api/v1/nym-nodes/described',
+      toString() {
+        return 'https://bsc-testnet-rpc.publicnode.com';
+      },
+    };
+    let blocked = false;
+    try {
+      await globalThis.fetch(spoofObj);
+    } catch (e) {
+      blocked = String(e).includes('GhostWire Firewall');
+    }
+    assert.equal(blocked, true, 'Plain-object { url, toString } fetch confusion MUST be hard-blocked!');
+  } finally {
+    fw.uninstall();
+  }
+});

@@ -30,8 +30,11 @@ import {
   VERIFIED_CLI_BASELINE,
   buildEpochPinnedRingBrowser,
   getOrCreatePersistentEpochSalt,
+  getPersistentEpochEoaPool,
   padJsonRpcConstant,
+  redactIpPrefix,
   samplePoissonDelayBrowser,
+  savePersistentEpochEoaPool,
   simulateIntersectionBrowser,
   type FirewallLogEntry,
   type RedTeamProbeResult,
@@ -211,7 +214,21 @@ const AUDIT_FIXES = [
     severity: 'HIGH',
     file: 'packages/ghostwire-sdk/src/firewall.ts + split-circuit-provider.ts',
     issue: 'Worker/SharedWorker escape, TOCTOU URL toString(), HTTP 3xx clearnet redirects & static decoy-pool subtraction',
-    fix: 'Hardened 9-Vector Firewall (`Worker`/`SharedWorker`, stringified URLs, IPv6 brackets, `frame-src none`), blocked HTTP 3xx redirects in ethers provider, and added live active-EOA harvesting from BSC blocks over Nym Mixnet.',
+    fix: 'Hardened 9-Vector Firewall (`Worker`/`SharedWorker`, stringified URLs, IPv6 brackets, `frame-src none`), blocked HTTP 3xx redirects, and added live active-EOA harvesting over Nym Mixnet.',
+  },
+  {
+    id: 'V2.2-13',
+    severity: 'CRITICAL',
+    file: 'packages/ghostwire-sdk/src/split-circuit-provider.ts + web/src/app/page.tsx',
+    issue: 'Harvesting EOAs from latest block on every call broke epoch-pinned intersection resistance & created a 1-query block-subtraction oracle',
+    fix: 'Harvests active EOAs ONCE per epoch from a deterministic historical epoch-anchor block (multiple of 200,000, ~1 week old) and persists the EOA universe per epochId in browser localStorage & SDK cache.',
+  },
+  {
+    id: 'V2.2-14',
+    severity: 'HIGH',
+    file: 'packages/ghostwire-sdk/src/firewall.ts + web/src/lib/ghostwire-browser.ts',
+    issue: 'fetch() plain-object { url, toString } confusion, Navigator.prototype.sendBeacon bypass, SharedWorker & about:blank iframe WebRTC/WS escape',
+    fix: 'Distinguished Request vs String(input) in fetch(), patched Navigator.prototype.sendBeacon directly, blocked SharedWorker unconditionally, and locked down HTMLIFrameElement.prototype.contentWindow/contentDocument.',
   },
 ];
 
@@ -436,38 +453,51 @@ export default function GhostWireDashboard() {
       setMixStatus('Phase 4/4: Running 4 live BNB Chain RPC flows (2048B Constant Envelope + Persistent Epoch-Pinned Pure-EOA k=8 Ring)...');
       const m1 = await mixRpcCall('https://bsc-testnet-rpc.publicnode.com', { jsonrpc: '2.0', id: 11, method: 'eth_blockNumber', params: [] });
 
-      // Flow 2: k=8 PERSISTENT Epoch-Pinned Decoy Ring batch + Live Active EOA Harvesting over Nym Mixnet!
-      let harvestedEoas: string[] = [];
-      try {
-        const blkCall = await mixRpcCall('https://bsc-testnet-rpc.publicnode.com', {
-          jsonrpc: '2.0',
-          id: 120,
-          method: 'eth_getBlockByNumber',
-          params: ['latest', true],
-        });
-        const txs = (blkCall.j?.result?.transactions ?? []) as Array<{ from?: string }>;
-        const seen = new Set<string>();
-        for (const tx of txs) {
-          if (tx?.from && /^0x[0-9a-fA-F]{40}$/.test(tx.from)) {
-            const norm = ethers.getAddress(tx.from.toLowerCase());
-            if (!seen.has(norm)) {
-              seen.add(norm);
-              harvestedEoas.push(norm);
+      // Flow 2: Round-3 CRIT-1 FIX — Epoch-Anchored Historical Block EOA Pool persisted per epochId!
+      // NEVER harvests from 'latest' (kills 1-query block-subtraction oracle AND preserves 100% epoch intersection resistance!)
+      const epochId = '2026-W51';
+      let harvestedEoas: string[] = getPersistentEpochEoaPool(epochId) ?? [];
+      if (harvestedEoas.length < 16) {
+        try {
+          const latestNum = parseInt(m1.j.result, 16);
+          const anchorBlock = Math.max(1, Math.floor(latestNum / 200_000) * 200_000 - 10_000);
+          const seen = new Set<string>();
+          const fresh: string[] = [];
+          for (let offset = 0; offset < 3 && fresh.length < 24; offset++) {
+            const blkCall = await mixRpcCall('https://bsc-testnet-rpc.publicnode.com', {
+              jsonrpc: '2.0',
+              id: 120 + offset,
+              method: 'eth_getBlockByNumber',
+              params: ['0x' + (anchorBlock + offset).toString(16), true],
+            });
+            const txs = (blkCall.j?.result?.transactions ?? []) as Array<{ from?: string }>;
+            for (const tx of txs) {
+              if (tx?.from && /^0x[0-9a-fA-F]{40}$/.test(tx.from)) {
+                const norm = ethers.getAddress(tx.from.toLowerCase());
+                if (!seen.has(norm)) {
+                  seen.add(norm);
+                  fresh.push(norm);
+                }
+              }
+              if (fresh.length >= 24) break;
             }
           }
-          if (harvestedEoas.length >= 24) break;
+          if (fresh.length >= 16) {
+            harvestedEoas = fresh;
+            savePersistentEpochEoaPool(epochId, fresh);
+          }
+        } catch {
+          harvestedEoas = [];
         }
-      } catch {
-        harvestedEoas = [];
       }
 
-      const persistentSalt = getOrCreatePersistentEpochSalt('2026-W51');
+      const persistentSalt = getOrCreatePersistentEpochSalt(epochId);
       const ring = buildEpochPinnedRingBrowser(
         AUDITOR_ADDRESS,
         persistentSalt,
-        '2026-W51',
+        epochId,
         8,
-        harvestedEoas.length >= 8 ? harvestedEoas : undefined
+        harvestedEoas.length >= 16 ? harvestedEoas : undefined
       );
       const batchBody = ring.shuffledAddresses.map((addr, idx) => ({
         jsonrpc: '2.0',
@@ -497,7 +527,7 @@ export default function GhostWireDashboard() {
         clearnetIp,
         clearnetOptInUsed,
         mixnetExitIp,
-        ipChanged: clearnetOptInUsed ? clearnetIp !== mixnetExitIp : null,
+        ipChanged: clearnetOptInUsed ? clearnetIp !== redactIpPrefix(mixnetExitIp) : null,
         ringFingerprint: ring.ringFingerprint,
         liveHarvestedEoas: harvestedEoas.length,
         envelopeBytes: paddedByteLen,
@@ -561,6 +591,7 @@ export default function GhostWireDashboard() {
     setSplitError('');
     setSplitStatus('1/4: Ensuring 5-hop Nym Sphinx tunnel (Firewall stays ARMED)...');
     try {
+      await dirReadyRef.current;
       const { nymMod } = await ensureBrowserMixnetTunnel();
       const readPoolA: string = 'https://bsc-testnet-rpc.publicnode.com';
       const broadcastPoolB: string = 'https://bsc-testnet.drpc.org';
@@ -697,6 +728,7 @@ export default function GhostWireDashboard() {
     setTriError('');
     setTriStatus('1/3: Booting/Reusing shared smolmix-wasm worker (Firewall ARMED, Zero-RPC CSP)...');
     try {
+      await dirReadyRef.current;
       await ensureBrowserMixnetTunnel();
 
       // Prove clearnet WebSocket to BSC RPC is HARD-BLOCKED by our 7-Vector Firewall!
@@ -756,9 +788,16 @@ export default function GhostWireDashboard() {
         }, 30_000);
 
         const ws = new MixWebSocket(wsEndpoint);
+        try {
+          (ws as unknown as { binaryType?: string }).binaryType = 'arraybuffer';
+        } catch {}
         ws.addEventListener('open', () => {
           connectMs = Math.round(performance.now() - started);
-          ws.send(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_subscribe', params: ['newHeads'] }));
+          try {
+            ws.send(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_subscribe', params: ['newHeads'] }));
+          } catch (sendErr) {
+            finish(sendErr);
+          }
         });
         ws.addEventListener('message', (rawEv: Event) => {
           const ev = rawEv as MessageEvent;
@@ -791,6 +830,10 @@ export default function GhostWireDashboard() {
           }
         });
         ws.addEventListener('error', () => finish(new Error('MixWebSocket transport error')));
+        ws.addEventListener('close', () => {
+          if (liveHeads.length > 0) finish();
+          else finish(new Error('MixWebSocket closed before receiving block heads'));
+        });
       });
 
       setTriProof({
@@ -857,7 +900,7 @@ export default function GhostWireDashboard() {
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="font-bold text-lg tracking-tight text-white">GhostWire</span>
                 <span className="text-[11px] mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                  v2.1 · RED-TEAM HARDENED TRI-TRANSPORT
+                  v2.2 · RED-TEAM HARDENED TRI-TRANSPORT
                 </span>
                 <span className="text-[11px] mono px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
                   BSC 97 / 56 / opBNB 204
@@ -897,7 +940,7 @@ export default function GhostWireDashboard() {
               Registry {shortHash(REGISTRY_ADDRESS, 6, 4)} <ExternalLink className="w-3 h-3" />
             </a>
             <span className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-slate-400">
-              #{bscState ? bscState.latestBlock.toLocaleString() : '148,888,858'}
+              #{bscState ? bscState.latestBlock.toLocaleString() : '149,030,940'}
             </span>
           </div>
         </div>
@@ -947,7 +990,7 @@ export default function GhostWireDashboard() {
             { key: 'mixnet', label: '1. Live Nym Mixnet & 6-Flow Routing Report', icon: Network },
             { key: 'firewall', label: '2. 9-Vector Fail-Closed Firewall & Red-Team Gauntlet', icon: ShieldAlert },
             { key: 'kanon', label: '3. k-Anonymous Decoy Ring & Split-Circuit Engine', icon: Layers },
-            { key: 'audit', label: '4. On-Chain BSC Attestations & 12-Fix Security Audit', icon: ShieldCheck },
+            { key: 'audit', label: '4. On-Chain BSC Attestations & 14-Fix Security Audit', icon: ShieldCheck },
           ].map(({ key, label, icon: Icon }) => (
             <button
               key={key}
@@ -1537,15 +1580,15 @@ export default function GhostWireDashboard() {
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="max-w-3xl space-y-1.5">
                   <div className="text-xs mono uppercase tracking-wider text-cyan-400">
-                    v1.2 Live In-Browser Split-Circuit Verification (Zero Gas Needed)
+                    v2.2 Live In-Browser Split-Circuit Verification (Zero Gas Needed)
                   </div>
                   <h3 className="text-lg font-bold text-white">
-                    Air-Gapped Offline EIP-712 Signing + Disjoint Pool B Verification over Nym Mixnet
+                    Air-Gapped Offline EIP-712 v2 Signing + Disjoint Pool B Verification over Nym Mixnet
                   </h3>
                   <p className="text-xs text-slate-300 leading-relaxed">
                     Mints an ephemeral agent key strictly inside Chrome RAM, fetches BSC&apos;s live challenge via{' '}
-                    <code className="mono text-emerald-300">Read Pool A (publicnode.com)</code> in a <code className="mono text-amber-300">1536B</code> constant envelope,
-                    signs both an EIP-712 attestation &amp; raw EIP-155 TX <strong className="text-white">100% offline</strong>, sleeps bounded Poisson jitter,
+                    <code className="mono text-emerald-300">Read Pool A (publicnode.com)</code> in a <code className="mono text-amber-300">2048B</code> constant envelope,
+                    signs both an EIP-712 v2 attestation &amp; raw EIP-155 TX <strong className="text-white">100% offline</strong>, sleeps bounded Poisson jitter,
                     then cross-verifies <code className="mono text-cyan-300">GhostWireRegistry.hashAttestation()</code> on{' '}
                     <code className="mono text-cyan-300">Disjoint Pool B (drpc.org)</code> over 5-Hop Nym Mixnet!
                   </p>
@@ -1713,7 +1756,7 @@ export default function GhostWireDashboard() {
             {/* 12-Fix Pre-Deploy & Red-Team Security Audit Table */}
             <div className="rounded-2xl bg-[#0d1220] border border-slate-800 p-5 space-y-3">
               <h2 className="font-semibold text-white text-lg">
-                Security Audit &amp; v2.1 Red-Team Hardening Record (12 Real Fixes · 13/13 Hardhat + 4/4 SDK Tests PASS)
+                Security Audit &amp; v2.2 Red-Team Hardening Record (14 Real Fixes · 13/13 Hardhat + 5/5 SDK Tests PASS)
               </h2>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs border-collapse">

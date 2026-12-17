@@ -233,13 +233,13 @@ export class GhostWireEgressFirewall {
     }
 
     if (vector === 'worker') {
-      if (target.startsWith('blob:') || target.startsWith('data:')) {
-        return { allowed: true, action: 'ALLOWED_SAME_ORIGIN', reason: 'In-memory blob/data Worker URL' };
+      if (target.startsWith('blob:')) {
+        return { allowed: true, action: 'ALLOWED_SAME_ORIGIN', reason: 'In-memory blob: Worker URL (smolmix-wasm)' };
       }
       return {
         allowed: false,
         action: 'BLOCKED',
-        reason: `Blocked external/SharedWorker clearnet escape (${target})`,
+        reason: `Blocked external/data/SharedWorker clearnet escape (${target})`,
       };
     }
 
@@ -296,18 +296,14 @@ export class GhostWireEgressFirewall {
     if (typeof globalThis.fetch === 'function') {
       this.origFetch = globalThis.fetch.bind(globalThis);
       globalThis.fetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-        const url =
-          typeof input === 'string'
-            ? input
-            : input instanceof URL
-              ? input.toString()
-              : input.url;
+        const isReq = typeof Request !== 'undefined' && input instanceof Request;
+        const url = isReq ? input.url : String(input);
         const verdict = self.evaluate('fetch', url);
         self.record('fetch', url, verdict.action, verdict.reason);
         if (!verdict.allowed) {
           return Promise.reject(new Error(`[GhostWire Firewall] ${verdict.reason}`));
         }
-        return self.origFetch!(input, init);
+        return self.origFetch!(isReq ? input : url, init);
       };
     }
 
@@ -354,10 +350,21 @@ export class GhostWireEgressFirewall {
       g.WebSocket = GuardedWebSocket;
     }
 
-    if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+    if (typeof Navigator !== 'undefined' && typeof Navigator.prototype?.sendBeacon === 'function') {
+      this.origSendBeacon = Navigator.prototype.sendBeacon;
+      Navigator.prototype.sendBeacon = function (this: Navigator, url: string | URL, data?: BodyInit | null): boolean {
+        const target = typeof url === 'string' ? url : String(url);
+        const verdict = self.evaluate('sendBeacon', target);
+        self.record('sendBeacon', target, verdict.action, verdict.reason);
+        if (!verdict.allowed) {
+          throw new Error(`[GhostWire Firewall] ${verdict.reason}`);
+        }
+        return self.origSendBeacon!.call(this, target, data);
+      };
+    } else if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
       this.origSendBeacon = navigator.sendBeacon.bind(navigator);
       navigator.sendBeacon = (url: string | URL, data?: BodyInit | null): boolean => {
-        const target = typeof url === 'string' ? url : url.toString();
+        const target = typeof url === 'string' ? url : String(url);
         const verdict = self.evaluate('sendBeacon', target);
         self.record('sendBeacon', target, verdict.action, verdict.reason);
         if (!verdict.allowed) {
@@ -411,15 +418,10 @@ export class GhostWireEgressFirewall {
 
     if (typeof g.SharedWorker !== 'undefined') {
       this.origSharedWorker = g.SharedWorker;
-      const OrigSW = this.origSharedWorker as new (url: string, opts?: unknown) => unknown;
-      const GuardedSW = function (url: string | URL, opts?: unknown) {
-        const target = typeof url === 'string' ? url : url.toString();
-        const verdict = self.evaluate('worker', target);
-        self.record('worker', target, verdict.action, verdict.reason);
-        if (!verdict.allowed) {
-          throw new Error(`[GhostWire Firewall] ${verdict.reason}`);
-        }
-        return new OrigSW(target, opts);
+      const GuardedSW = function (url: string | URL) {
+        const target = typeof url === 'string' ? url : String(url);
+        self.record('worker', target, 'BLOCKED', `SharedWorker unconditionally blocked (${target})`);
+        throw new Error(`[GhostWire Firewall] SharedWorker unconditionally blocked (${target})`);
       };
       g.SharedWorker = GuardedSW;
     }
@@ -450,8 +452,12 @@ export class GhostWireEgressFirewall {
       XMLHttpRequest.prototype.open = this.origXhrOpen;
     }
     if (this.origWebSocket) g.WebSocket = this.origWebSocket;
-    if (this.origSendBeacon && typeof navigator !== 'undefined') {
-      navigator.sendBeacon = this.origSendBeacon;
+    if (this.origSendBeacon) {
+      if (typeof Navigator !== 'undefined' && Navigator.prototype) {
+        Navigator.prototype.sendBeacon = this.origSendBeacon;
+      } else if (typeof navigator !== 'undefined') {
+        navigator.sendBeacon = this.origSendBeacon;
+      }
     }
     if (this.origEventSource) g.EventSource = this.origEventSource;
     if (this.origRTCPeerConnection) g.RTCPeerConnection = this.origRTCPeerConnection;
