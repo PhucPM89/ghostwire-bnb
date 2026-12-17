@@ -160,7 +160,7 @@ export class GhostWireBnbClient {
       params: [addr, 'latest'],
     }));
 
-    const paddedBody = padJsonRpcPayload(batchPayload, 256);
+    const paddedBody = padJsonRpcPayload(batchPayload, 1536);
     const endpoint = this.network.readRpcPool[0];
     const t0 = performance.now();
 
@@ -243,7 +243,7 @@ export class GhostWireBnbClient {
       try {
         const body = padJsonRpcPayload(
           { jsonrpc: '2.0', id: 1, method: 'eth_sendRawTransaction', params: [rawSignedTx] },
-          256
+          1536
         );
         const res = await mixFetch(candidateUrl, {
           method: 'POST',

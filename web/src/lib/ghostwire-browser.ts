@@ -344,10 +344,48 @@ export function generateSaltHex(): string {
   return '0x' + Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 }
 
-export function padJsonRpc256(obj: object): string {
+/**
+ * Audit v1.2 Fix #1: Persists the local 32-byte vault salt per epoch in browser localStorage
+ * so repeated wallet refreshes / clicks emit the EXACT SAME k-element decoy set (defeating
+ * cross-session Intersection Attacks). Never leaves the browser.
+ */
+export function getOrCreatePersistentEpochSalt(epochId: string): string {
+  const key = `ghostwire_epoch_salt_${epochId}`;
+  if (typeof window !== 'undefined') {
+    try {
+      const existing = window.localStorage.getItem(key);
+      if (existing && isHexString(existing, 32)) {
+        return existing;
+      }
+      const fresh = generateSaltHex();
+      window.localStorage.setItem(key, fresh);
+      return fresh;
+    } catch {
+      return generateSaltHex();
+    }
+  }
+  return generateSaltHex();
+}
+
+/**
+ * Audit v1.2 Fix #3: Constant-Envelope 1536B JSON-RPC payload padding.
+ * Makes single `eth_blockNumber` calls and `k=8` `eth_getBalance` decoy batches
+ * identical byte length (1536B) against HTTP payload-size traffic analysis.
+ */
+export function padJsonRpcConstant(obj: object, envelopeSize = 1536): string {
   const raw = JSON.stringify(obj);
-  const rem = raw.length % 256;
-  return rem === 0 ? raw : raw + ' '.repeat(256 - rem);
+  if (raw.length <= envelopeSize) {
+    return raw + ' '.repeat(envelopeSize - raw.length);
+  }
+  const rem = raw.length % envelopeSize;
+  return rem === 0 ? raw : raw + ' '.repeat(envelopeSize - rem);
+}
+
+export function samplePoissonDelayBrowser(meanMs = 350, maxMs = 1200): number {
+  const buf = new Uint32Array(1);
+  crypto.getRandomValues(buf);
+  const u = Math.max(1e-6, (buf[0] + 1) / 4294967297);
+  return Math.min(maxMs, Math.max(120, Math.round(-Math.log(u) * meanMs)));
 }
 
 export function buildEpochPinnedRingBrowser(targetAddress: string, saltHex: string, epochId: string, k: number) {
@@ -365,6 +403,8 @@ export function buildEpochPinnedRingBrowser(targetAddress: string, saltHex: stri
   scored.sort((a, b) => (a.score < b.score ? -1 : a.score > b.score ? 1 : 0));
 
   const ring = [target, ...scored.slice(0, clampedK - 1).map((x) => x.addr)];
+  const sortedCanonical = [...ring].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+  const ringFingerprint = keccak256(solidityPacked(['string', 'address[]'], [epochId, sortedCanonical]));
   const shuffled = [...ring];
   for (let i = shuffled.length - 1; i > 0; i--) {
     const range = i + 1;
@@ -382,6 +422,7 @@ export function buildEpochPinnedRingBrowser(targetAddress: string, saltHex: stri
   return {
     k: clampedK,
     epochId,
+    ringFingerprint,
     targetIndex: shuffled.findIndex((a) => a.toLowerCase() === target.toLowerCase()),
     shuffledAddresses: shuffled,
     entropyBits: Number(Math.log2(clampedK).toFixed(3)),

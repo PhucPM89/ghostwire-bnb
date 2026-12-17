@@ -10,8 +10,13 @@ const nextConfig: NextConfig = {
         headers: [
           {
             key: 'Content-Security-Policy',
-            // Strict fail-closed CSP: allows ONLY self, Nym topology discovery (validator.nymtech.net),
-            // Nym entry gateway WSS sockets (wss:), and inline WASM/blob Web Worker required by smolmix-wasm.
+            // STRICT ZERO-RPC FAIL-CLOSED CSP (v1.2):
+            // ZERO BNB Chain RPC domains and ZERO external echo hosts are permitted in browser clearnet!
+            // Browser can ONLY connect to:
+            //   1. 'self' (same-origin Next.js UI & APIs)
+            //   2. https://validator.nymtech.net (Nym Documented Bootstrap Exception #1: topology discovery)
+            //   3. wss: (Nym Documented Bootstrap Exception #2: Sphinx entry gateway socket, further pinned by runtime firewall)
+            //   4. blob:/data: (in-memory smolmix-wasm Web Worker)
             value: [
               "default-src 'self'",
               "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob:",
@@ -19,7 +24,7 @@ const nextConfig: NextConfig = {
               "style-src 'self' 'unsafe-inline'",
               "img-src 'self' data: blob:",
               "font-src 'self' data:",
-              "connect-src 'self' https://validator.nymtech.net https://api4.ipify.org https://bsc-testnet-rpc.publicnode.com https://bsc-rpc.publicnode.com https://opbnb-mainnet-rpc.bnbchain.org wss: blob: data:",
+              "connect-src 'self' https://validator.nymtech.net wss: blob: data:",
               "object-src 'none'",
               "frame-ancestors 'none'",
             ].join('; '),

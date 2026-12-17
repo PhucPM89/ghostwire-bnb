@@ -133,14 +133,17 @@ export function samplePoissonJitterMs(meanMs = 450, maxMs = 1800): number {
 }
 
 /**
- * Pads JSON-RPC request payloads to a fixed 256-byte bucket using harmless whitespace
- * so packet-size analysis cannot distinguish eth_getBalance vs eth_call vs decoy probes.
+ * Pads JSON-RPC request payloads to a fixed Constant-Envelope size (default 1536B)
+ * using harmless JSON whitespace so single calls (`eth_blockNumber`) and `k=8` decoy
+ * batches (`eth_getBalance`) have IDENTICAL HTTP body length against traffic analysis.
  */
-export function padJsonRpcPayload(payload: object, bucketSize = 256): string {
+export function padJsonRpcPayload(payload: object, envelopeSize = 1536): string {
   const raw = JSON.stringify(payload);
-  const rem = raw.length % bucketSize;
-  if (rem === 0) return raw;
-  return raw + ' '.repeat(bucketSize - rem);
+  if (raw.length <= envelopeSize) {
+    return raw + ' '.repeat(envelopeSize - raw.length);
+  }
+  const rem = raw.length % envelopeSize;
+  return rem === 0 ? raw : raw + ' '.repeat(envelopeSize - rem);
 }
 
 /**

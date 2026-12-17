@@ -90,11 +90,19 @@ test('Epoch-Pinned k-Anonymous Decoy Ring validates salt & defeats repeated-sess
   assert.equal(sim.intersectionProofPassed, true);
 });
 
-test('Uniform 256B payload padding, bounded Poisson jitter, and disjoint BNB RPC pools', () => {
-  const p1 = padJsonRpcPayload({ jsonrpc: '2.0', id: 1, method: 'eth_blockNumber', params: [] }, 256);
-  const p2 = padJsonRpcPayload({ jsonrpc: '2.0', id: 2, method: 'eth_getBalance', params: ['0x0000000000000000000000000000000000001000', 'latest'] }, 256);
-  assert.equal(p1.length % 256, 0);
-  assert.equal(p2.length % 256, 0);
+test('Constant-Envelope 1536B payload padding, bounded Poisson jitter, and disjoint BNB RPC pools', () => {
+  const p1 = padJsonRpcPayload({ jsonrpc: '2.0', id: 1, method: 'eth_blockNumber', params: [] }, 1536);
+  const p2 = padJsonRpcPayload(
+    Array.from({ length: 8 }, (_, idx) => ({
+      jsonrpc: '2.0',
+      id: idx + 1,
+      method: 'eth_getBalance',
+      params: ['0x0000000000000000000000000000000000001000', 'latest'],
+    })),
+    1536
+  );
+  assert.equal(p1.length, 1536);
+  assert.equal(p2.length, 1536);
   assert.equal(p1.length, p2.length);
 
   for (let i = 0; i < 20; i++) {
