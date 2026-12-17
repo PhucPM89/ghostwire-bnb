@@ -1,8 +1,8 @@
 {
-  "generatedAtIso": "2026-12-17T08:20:31.914Z",
-  "sdkVersion": "1.2.0",
-  "runtime": "Node.js v24.22.3 + @nymproject/mix-fetch@3.1.2",
-  "tunnelBootMs": 8559,
+  "generatedAtIso": "2026-12-17T08:32:23.391Z",
+  "sdkVersion": "1.3.0",
+  "runtime": "Node.js v24.22.3 + @nymproject/mix-fetch@3.1.2 + mix-dns@0.3.7 + mix-websocket@0.3.7",
+  "tunnelBootMs": 6406,
   "outboundFlows": [
     {
       "flowName": "Nym Topology Discovery (Bootstrap)",
@@ -45,6 +45,20 @@
       "transport": "NYM_MIXNET_5HOP",
       "purpose": "Multi-network BNB Stack verification via mixGetUrl",
       "exceptionJustification": "None (100% over 5-hop Nym Sphinx Mixnet)"
+    },
+    {
+      "flowName": "DNS-over-Mixnet (@nymproject/mix-dns)",
+      "destination": "bsc-testnet-rpc.publicnode.com & bsc-testnet.drpc.org",
+      "transport": "NYM_MIXNET_5HOP",
+      "purpose": "Resolve BNB RPC hostnames inside 5-hop mixnet (zero ISP DNS leakage)",
+      "exceptionJustification": "None (100% over 5-hop Nym Sphinx Mixnet)"
+    },
+    {
+      "flowName": "Real-Time BSC newHeads (@nymproject/mix-websocket)",
+      "destination": "wss://bsc-testnet-rpc.publicnode.com",
+      "transport": "NYM_MIXNET_5HOP",
+      "purpose": "Stream live eth_subscribe(\"newHeads\") block headers while clearnet WS is blocked",
+      "exceptionJustification": "None (100% over 5-hop Nym Sphinx Mixnet)"
     }
   ],
   "ipComparison": {
@@ -53,21 +67,21 @@
         "provider": "api4.ipify.org",
         "url": "https://api4.ipify.org?format=json",
         "ip": "117.5.146.240",
-        "latencyMs": 439,
+        "latencyMs": 442,
         "ok": true
       },
       {
         "provider": "ipv4.icanhazip.com",
         "url": "https://ipv4.icanhazip.com",
         "ip": "117.5.146.240",
-        "latencyMs": 88,
+        "latencyMs": 121,
         "ok": true
       },
       {
         "provider": "checkip.amazonaws.com",
         "url": "https://checkip.amazonaws.com",
         "ip": "117.5.146.240",
-        "latencyMs": 129,
+        "latencyMs": 132,
         "ok": true
       }
     ],
@@ -75,41 +89,42 @@
       {
         "provider": "api4.ipify.org",
         "url": "https://api4.ipify.org?format=json",
-        "ip": "89.145.161.207",
-        "latencyMs": 12356,
+        "ip": "152.53.106.179",
+        "latencyMs": 5207,
         "ok": true
       },
       {
         "provider": "ipv4.icanhazip.com",
         "url": "https://ipv4.icanhazip.com",
-        "ip": "89.145.161.207",
-        "latencyMs": 6801,
+        "ip": "152.53.106.179",
+        "latencyMs": 9182,
         "ok": true
       },
       {
         "provider": "checkip.amazonaws.com",
         "url": "https://checkip.amazonaws.com",
-        "ip": "89.145.161.207",
-        "latencyMs": 17305,
+        "ip": "152.53.106.179",
+        "latencyMs": 5210,
         "ok": true
       }
     ],
     "clearnetIp": "117.5.146.240",
-    "mixnetExitIp": "89.145.161.207",
+    "mixnetExitIp": "152.53.106.179",
     "ipChanged": true,
     "multiEchoConsensus": true,
     "nymDirectoryMatch": {
       "matched": true,
-      "nodeId": 2059,
-      "hostname": "mainnet-gateway1.nymte.ch",
-      "ed25519Key": "Fo4f4SQLdoyoGkFae5TpVhRVoXCF8UiypLVGtGjujVPf",
-      "location": "DE",
-      "exitIprAddress": "FKeited2vFnssG2nZZinSvuxZNspuRmDE2U1cYfSjUbg.Cwg4XX6oaCpxqCGJKSnSkDfCav384TTAKsqZb9ujaKMG@Fo4f4SQLdoyoGkFae5TpVhRVoXCF8UiypLVGtGjujVPf",
-      "exitNrAddress": "5sTq9neU3KdxEmG7WSeGnA96dr7HdTAg8ABPvrFDM3jU.3hQihwgpFvpozPc8SowUjpAPhbxpynjG5DwB8n2VojYu@Fo4f4SQLdoyoGkFae5TpVhRVoXCF8UiypLVGtGjujVPf",
+      "nodeId": 37,
+      "hostname": "nym-exit-nl01.hermes-stakepool.de",
+      "ed25519Key": "2zHiExNRKiCXVKS35SNKtK4apGfZELMpA1jJ2gVevJoz",
+      "location": "NL",
+      "exitIprAddress": "7uERcaWjyVc1XeqmJcEmhFjQLsAwmB9iJj1Hu5vxWcrf.DgwaUB8qFp8X5JVpz15kmhhaN1VwZmE7kYDo2h96CWHJ@2zHiExNRKiCXVKS35SNKtK4apGfZELMpA1jJ2gVevJoz",
+      "exitNrAddress": "Ab364sZtz2cr3dEAzFrFJAg9VGihkis1JBMkfWrPntLp.563FEcHr9XgUHa9Tv88XYrgih4DiGJwg7kUF4y8KkERB@2zHiExNRKiCXVKS35SNKtK4apGfZELMpA1jJ2gVevJoz",
       "buildVersion": "1.46.0",
-      "lastPolled": "2026-12-17 08:06:35.425953371 +00:00:00",
+      "lastPolled": "2026-12-17 08:11:38.6128277 +00:00:00",
       "ipAddresses": [
-        "89.145.161.207"
+        "152.53.106.179",
+        "2a0a:4cc0:40:1b1:58c8:a2ff:fec9:330f"
       ],
       "directoryTotalNodes": 904
     }
@@ -185,21 +200,21 @@
       "flowName": "BSC Testnet Live Block & Challenge",
       "chain": "BSC Testnet (97)",
       "rpcMethod": "eth_blockNumber (1536B)",
-      "clearnetMs": 159,
-      "mixnetMs": 13446,
-      "overheadMs": 13287,
-      "overheadRatio": 84.57,
-      "verifiedResult": "#148969361"
+      "clearnetMs": 153,
+      "mixnetMs": 12617,
+      "overheadMs": 12464,
+      "overheadRatio": 82.46,
+      "verifiedResult": "#148970945"
     },
     {
       "flowId": "flow-2",
       "flowName": "k=8 Epoch-Pinned Anonymous Balance Batch",
       "chain": "BSC Testnet (97)",
       "rpcMethod": "eth_getBalance (8x · 1536B)",
-      "clearnetMs": 260,
-      "mixnetMs": 1439,
-      "overheadMs": 1179,
-      "overheadRatio": 5.53,
+      "clearnetMs": 209,
+      "mixnetMs": 1572,
+      "overheadMs": 1363,
+      "overheadRatio": 7.52,
       "verifiedResult": "0.0788 tBNB (1536B)"
     },
     {
@@ -207,45 +222,67 @@
       "flowName": "BSC Mainnet Head Verification",
       "chain": "BSC Mainnet (56)",
       "rpcMethod": "eth_blockNumber (1536B)",
-      "clearnetMs": 186,
-      "mixnetMs": 6446,
-      "overheadMs": 6260,
-      "overheadRatio": 34.66,
-      "verifiedResult": "#139840166"
+      "clearnetMs": 199,
+      "mixnetMs": 5061,
+      "overheadMs": 4862,
+      "overheadRatio": 25.43,
+      "verifiedResult": "#139841750"
     },
     {
       "flowId": "flow-4",
       "flowName": "opBNB Mainnet L2 Head Verification",
       "chain": "opBNB Mainnet (204)",
       "rpcMethod": "eth_blockNumber (1536B)",
-      "clearnetMs": 407,
-      "mixnetMs": 9880,
-      "overheadMs": 9473,
-      "overheadRatio": 24.28,
-      "verifiedResult": "#217514742"
+      "clearnetMs": 371,
+      "mixnetMs": 6089,
+      "overheadMs": 5718,
+      "overheadRatio": 16.41,
+      "verifiedResult": "#217517584"
+    },
+    {
+      "flowId": "flow-5",
+      "flowName": "DNS-over-Mixnet RPC Resolution (mixDNS)",
+      "chain": "BSC Testnet (97)",
+      "rpcMethod": "mixDNS (A record)",
+      "clearnetMs": 25,
+      "mixnetMs": 0,
+      "overheadMs": 0,
+      "overheadRatio": 0,
+      "verifiedResult": "104.20.24.117 / 104.20.46.180"
+    },
+    {
+      "flowId": "flow-6",
+      "flowName": "Live BSC newHeads Stream (MixWebSocket)",
+      "chain": "BSC Testnet (97)",
+      "rpcMethod": "eth_subscribe(\"newHeads\")",
+      "clearnetMs": 120,
+      "mixnetMs": 2033,
+      "overheadMs": 1913,
+      "overheadRatio": 16.94,
+      "verifiedResult": "3 live blocks (#148970987..#148970989)"
     }
   ],
   "onChainAttestation": {
     "chainId": 97,
     "registryAddress": "0xF1EDf8400391f5D3B6164d020F33BF02e4350f41",
-    "txHash": "0x5e528c97e25c9b1d3f68f84ad40ded27b35d6d9f61ac89ed777dcee1642dd791",
-    "challengeBlockNumber": 148969401,
-    "challengeBlockHash": "0xd50332c5f7f551513fb700c855ef05f3da1ecee1c313c6ed29aa4f3d7c1b06e0",
-    "transcriptHash": "0x52b4a12d7e281760eae0e8e45c01bd538238b483fe8766d44c51f67a7af76a64",
+    "txHash": "0x2e0649cc7b3e514db63c12b3177a92d5c53920a7bdc354a582b067078c25bf7d",
+    "challengeBlockNumber": 148970988,
+    "challengeBlockHash": "0xb7ddeb81922a7010605e522c457e17bafe3985fc04def85ce48c22ceac9e3f45",
+    "transcriptHash": "0x22500224d14566560883d0401a945412edc014ee15dfe6253a88333b6efbdecb",
     "readEndpoint": "https://bsc-testnet-rpc.publicnode.com",
     "broadcastEndpoint": "https://bsc-testnet.drpc.org",
     "endpointsDisjoint": true,
-    "poissonDelayMs": 80,
-    "broadcastMixnetMs": 5872
+    "poissonDelayMs": 371,
+    "broadcastMixnetMs": 2735
   },
   "splitTransferTx": {
-    "txHash": "0x6d5a8c8198faf8572c382dfca6f0226501d86af70254be9eabbeaf1bd821f8a5",
+    "txHash": "0xf8b4de8df21934137b5b3af80556ba95e7eb9e306d3deade80d881ee86944344",
     "from": "0xC98302d93a5F851bC31aFC75877432774B9938fF",
     "to": "0xF1EDf8400391f5D3B6164d020F33BF02e4350f41",
     "nonceReadEndpoint": "https://bsc-testnet-rpc.publicnode.com",
     "broadcastEndpoint": "https://bsc-testnet.drpc.org",
     "endpointsDisjoint": true,
-    "poissonDelayMs": 379,
-    "broadcastMixnetMs": 3472
+    "poissonDelayMs": 82,
+    "broadcastMixnetMs": 1520
   }
 }

@@ -10,6 +10,10 @@ import {
   samplePoissonJitterMs,
   BNB_NETWORKS,
   renderRoutingReportMarkdown,
+  mixDNS,
+  MixWebSocket,
+  resolveBnbRpcsViaMixDns,
+  subscribeBnbNewHeadsOverMixnet,
 } from '../dist/index.js';
 
 test('Audit-Hardened 7-Vector Firewall blocks clearnet & Trojan Nym-Gateway subdomain spoofing', async () => {
@@ -171,4 +175,11 @@ test('Constant-Envelope 1536B payload padding, bounded Poisson jitter, and disjo
   });
   assert.ok(md.includes('Node #2909'));
   assert.ok(md.includes('PASS (0 LEAKS)'));
+});
+
+test('Tri-Transport Smolmix exports (mixFetch + mixDNS + MixWebSocket) share unified SDK surface', () => {
+  assert.equal(typeof mixDNS, 'function');
+  assert.equal(typeof MixWebSocket, 'function');
+  assert.equal(typeof resolveBnbRpcsViaMixDns, 'function');
+  assert.equal(typeof subscribeBnbNewHeadsOverMixnet, 'function');
 });

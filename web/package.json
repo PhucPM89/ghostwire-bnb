@@ -1,6 +1,6 @@
 {
   "name": "ghostwire-web",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -9,7 +9,9 @@
     "lint": "next lint"
   },
   "dependencies": {
+    "@nymproject/mix-dns": "0.3.7",
     "@nymproject/mix-fetch": "3.1.2",
+    "@nymproject/mix-websocket": "0.3.7",
     "ethers": "^6.13.5",
     "lucide-react": "^0.469.0",
     "next": "15.5.9",
