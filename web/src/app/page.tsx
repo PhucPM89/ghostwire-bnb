@@ -57,14 +57,28 @@ interface LiveBscState {
     transcriptHash: string;
     recordedAt: number;
   }>;
+  auditorAttestations?: Array<{
+    id: number;
+    auditor: string;
+    submitter: string;
+    nonce: number;
+    challengeBlockNumber: number;
+    nymNodeId: number;
+    flowCount: number;
+    kAnonymity: number;
+    transcriptHash: string;
+    recordedAt: number;
+  }>;
 }
 
 interface BrowserMixnetRun {
   bootMs: number;
   clearnetIp: string;
+  clearnetOptInUsed: boolean;
   mixnetExitIp: string;
-  ipChanged: boolean;
+  ipChanged: boolean | null;
   ringFingerprint: string;
+  liveHarvestedEoas: number;
   envelopeBytes: number;
   firewallStayedArmed: boolean;
   nymNode: {
@@ -162,14 +176,14 @@ const AUDIT_FIXES = [
     severity: 'HIGH',
     file: 'web/next.config.ts + web/src/app/page.tsx',
     issue: 'Browser CSP allowed clearnet BSC RPC hosts & firewall temporarily disarmed during bootstrap',
-    fix: 'Enforced Zero-RPC Fail-Closed CSP (`connect-src \'self\' https://validator.nymtech.net wss: blob: data:`), moved clearnet comparator to same-origin `/api/clearnet-baseline`, and kept 7-Vector Firewall ARMED through tunnel bootstrap.',
+    fix: 'Enforced Zero-RPC Fail-Closed CSP (`connect-src \'self\' https://validator.nymtech.net wss: blob: data:`, `frame-src \'none\'`, `form-action \'self\'`, `X-DNS-Prefetch-Control: off`), moved clearnet comparator to opt-in `/api/clearnet-baseline`, and kept 9-Vector Firewall ARMED from mount.',
   },
   {
     id: 'V1.2-8',
     severity: 'MEDIUM',
     file: 'packages/ghostwire-sdk/src/decoy-ring.ts',
-    issue: '256B bucket padding left single calls (256B) distinguishable from k=8 batches (1024B)',
-    fix: 'Upgraded to Constant-Envelope 1536B padding so every RPC call and k=8 decoy batch shares identical HTTP payload length.',
+    issue: '256B/1536B bucket padding left single calls distinguishable from k=8 batches',
+    fix: 'Upgraded to Constant-Envelope 2048B UTF-8 byte-length padding so every RPC call and k=8 decoy batch shares identical HTTP payload length.',
   },
   {
     id: 'V1.2-9',
@@ -184,6 +198,20 @@ const AUDIT_FIXES = [
     file: 'packages/ghostwire-sdk/src/tri-transport.ts + web/src/app/page.tsx',
     issue: 'HTTP-only mixFetch wrappers still leak ISP DNS queries & block real-time BSC WebSocket streams',
     fix: 'Activated ALL THREE Nym smolmix-wasm transports (`mixFetch` + `mixDNS` + `MixWebSocket` `eth_subscribe("newHeads")`) inside ONE Zero-RPC CSP worker while clearnet `WebSocket` remains hard-blocked.',
+  },
+  {
+    id: 'V2.1-11',
+    severity: 'HIGH',
+    file: 'contracts/contracts/GhostWireRegistry.sol',
+    issue: 'Global transcriptHashUsed allowed cross-auditor mempool front-running DoS against honest auditors',
+    fix: 'Scoped replay protection per auditor (`auditorTranscriptUsed[input.auditor][input.transcriptHash]`) & verified grief-proof isolation in 13/13 Hardhat tests.',
+  },
+  {
+    id: 'V2.1-12',
+    severity: 'HIGH',
+    file: 'packages/ghostwire-sdk/src/firewall.ts + split-circuit-provider.ts',
+    issue: 'Worker/SharedWorker escape, TOCTOU URL toString(), HTTP 3xx clearnet redirects & static decoy-pool subtraction',
+    fix: 'Hardened 9-Vector Firewall (`Worker`/`SharedWorker`, stringified URLs, IPv6 brackets, `frame-src none`), blocked HTTP 3xx redirects in ethers provider, and added live active-EOA harvesting from BSC blocks over Nym Mixnet.',
   },
 ];
 
@@ -207,6 +235,7 @@ export default function GhostWireDashboard() {
   const [bscState, setBscState] = useState<LiveBscState | null>(null);
   const [directoryInfo, setDirectoryInfo] = useState<{ totalNodes: number; gatewayHostsCount: number } | null>(null);
   const ipIndexRef = useRef<Record<string, NymDirectoryIpEntry>>({});
+  const dirReadyRef = useRef<Promise<void>>(Promise.resolve());
   const [optInClearnetCompare, setOptInClearnetCompare] = useState(false);
 
   // Firewall state
@@ -256,7 +285,7 @@ export default function GhostWireDashboard() {
       })
       .catch(() => {});
 
-    fetch('/api/nym-directory')
+    dirReadyRef.current = fetch('/api/nym-directory')
       .then((r) => r.json())
       .then((d: { ok: boolean; totalNodes: number; gatewayHostsCount: number; gatewayHosts: string[]; ipIndex?: Record<string, NymDirectoryIpEntry> }) => {
         if (d.ok) {
@@ -344,8 +373,12 @@ export default function GhostWireDashboard() {
     );
 
     try {
-      let clearnetIp = VERIFIED_CLI_BASELINE.clearnetIp;
-      let baseMs = { bscTestnetBlock: 199, bscTestnetBalance: 424, bscMainnetBlock: 194, opBnbBlock: 368 };
+      let clearnetIp = 'Clearnet Suppressed (Opt-In Disabled)';
+      let clearnetOptInUsed = false;
+      let baseMs = { bscTestnetBlock: 189, bscTestnetBalance: 345, bscMainnetBlock: 206, opBnbBlock: 393 };
+
+      // Ensure Nym directory IP index & gateway allowlist are synced before bootstrapping / local exit match!
+      await dirReadyRef.current;
 
       if (optInClearnetCompare) {
         const baseRes = await fetch('/api/clearnet-baseline?optIn=1', { signal: AbortSignal.timeout(15_000) });
@@ -356,6 +389,7 @@ export default function GhostWireDashboard() {
         };
         if (baseJson.ok) {
           clearnetIp = baseJson.clearnetIp;
+          clearnetOptInUsed = true;
           baseMs = baseJson.latenciesMs;
         }
       }
@@ -402,9 +436,39 @@ export default function GhostWireDashboard() {
       setMixStatus('Phase 4/4: Running 4 live BNB Chain RPC flows (2048B Constant Envelope + Persistent Epoch-Pinned Pure-EOA k=8 Ring)...');
       const m1 = await mixRpcCall('https://bsc-testnet-rpc.publicnode.com', { jsonrpc: '2.0', id: 11, method: 'eth_blockNumber', params: [] });
 
-      // Flow 2: k=8 PERSISTENT Epoch-Pinned Decoy Ring batch (salt persisted in localStorage!)
+      // Flow 2: k=8 PERSISTENT Epoch-Pinned Decoy Ring batch + Live Active EOA Harvesting over Nym Mixnet!
+      let harvestedEoas: string[] = [];
+      try {
+        const blkCall = await mixRpcCall('https://bsc-testnet-rpc.publicnode.com', {
+          jsonrpc: '2.0',
+          id: 120,
+          method: 'eth_getBlockByNumber',
+          params: ['latest', true],
+        });
+        const txs = (blkCall.j?.result?.transactions ?? []) as Array<{ from?: string }>;
+        const seen = new Set<string>();
+        for (const tx of txs) {
+          if (tx?.from && /^0x[0-9a-fA-F]{40}$/.test(tx.from)) {
+            const norm = ethers.getAddress(tx.from.toLowerCase());
+            if (!seen.has(norm)) {
+              seen.add(norm);
+              harvestedEoas.push(norm);
+            }
+          }
+          if (harvestedEoas.length >= 24) break;
+        }
+      } catch {
+        harvestedEoas = [];
+      }
+
       const persistentSalt = getOrCreatePersistentEpochSalt('2026-W51');
-      const ring = buildEpochPinnedRingBrowser(AUDITOR_ADDRESS, persistentSalt, '2026-W51', 8);
+      const ring = buildEpochPinnedRingBrowser(
+        AUDITOR_ADDRESS,
+        persistentSalt,
+        '2026-W51',
+        8,
+        harvestedEoas.length >= 8 ? harvestedEoas : undefined
+      );
       const batchBody = ring.shuffledAddresses.map((addr, idx) => ({
         jsonrpc: '2.0',
         id: idx + 1,
@@ -431,9 +495,11 @@ export default function GhostWireDashboard() {
       setBrowserRun({
         bootMs,
         clearnetIp,
+        clearnetOptInUsed,
         mixnetExitIp,
-        ipChanged: clearnetIp !== mixnetExitIp,
+        ipChanged: clearnetOptInUsed ? clearnetIp !== mixnetExitIp : null,
         ringFingerprint: ring.ringFingerprint,
+        liveHarvestedEoas: harvestedEoas.length,
         envelopeBytes: paddedByteLen,
         firewallStayedArmed: fwRef.current?.isArmed() ?? true,
         nymNode: localNode
@@ -752,7 +818,7 @@ export default function GhostWireDashboard() {
   const activeNodeLabel = browserRun
     ? browserRun.nymNode?.matched
       ? `Node #${browserRun.nymNode.nodeId} (${browserRun.nymNode.location || 'Global'})`
-      : 'Verified Exit IPR'
+      : 'Unmatched Exit IP (Not in Cached IPR Snapshot)'
     : `Node #${VERIFIED_CLI_BASELINE.nymNodeId} (${VERIFIED_CLI_BASELINE.nymLocation})`;
 
   const exportRoutingReport = () => {
@@ -763,7 +829,7 @@ export default function GhostWireDashboard() {
           `| ${esc(f.flowName)} | ${esc(f.chain)} | \`${esc(f.rpcMethod)}\` | ${f.clearnetMs} ms | ${f.mixnetMs} ms | +${Math.max(0, f.mixnetMs - f.clearnetMs)} ms | \`${esc(f.result)}\` |`
       )
       .join('\n');
-    const md = `# GhostWire v2.0 — Nym Mixnet Routing Report\n\n- **Source:** ${browserRun ? 'Live In-Browser smolmix-wasm Web Worker (TLS-only, Local RAM Exit Match)' : esc(VERIFIED_CLI_BASELINE.runtime)}\n- **Clearnet IP:** \`${esc(activeClearIp)}\`\n- **Nym 5-Hop Exit IP:** \`${esc(activeMixIp)}\` (${esc(activeNodeLabel)})\n- **Post-Bootstrap Unauthorized Clearnet Sockets:** \`0\`\n- **On-Chain Registry (BSC Testnet 97):** \`${REGISTRY_ADDRESS}\`\n- **On-Chain EIP-712 v2 Attestation TX:** \`${ATTESTATION_TX_HASH}\`\n\n## Latency Comparison (Real BNB Chain Flows)\n\n| Flow | Chain | RPC | Clearnet | Nym Mixnet | Overhead | Result |\n|---|---|---|---:|---:|---:|---|\n${rows}\n`;
+    const md = `# GhostWire v2.1 — Nym Mixnet Routing Report\n\n- **Source:** ${browserRun ? 'Live In-Browser smolmix-wasm Web Worker (TLS-only, Local RAM Exit Match)' : esc(VERIFIED_CLI_BASELINE.runtime)}\n- **Clearnet IP:** \`${esc(activeClearIp)}\`\n- **Nym 5-Hop Exit IP:** \`${esc(activeMixIp)}\` (${esc(activeNodeLabel)})\n- **Post-Bootstrap Unauthorized Clearnet Sockets:** \`0\`\n- **On-Chain Registry (BSC Testnet 97):** \`${REGISTRY_ADDRESS}\`\n- **On-Chain EIP-712 v2 Attestation TX:** \`${ATTESTATION_TX_HASH}\`\n\n## Latency Comparison (Real BNB Chain Flows)\n\n| Flow | Chain | RPC | Clearnet | Nym Mixnet | Overhead | Result |\n|---|---|---|---:|---:|---:|---|\n${rows}\n`;
     const blob = new Blob([md], { type: 'text/markdown' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -791,7 +857,7 @@ export default function GhostWireDashboard() {
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="font-bold text-lg tracking-tight text-white">GhostWire</span>
                 <span className="text-[11px] mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                  v2.0 · RED-TEAM HARDENED TRI-TRANSPORT
+                  v2.1 · RED-TEAM HARDENED TRI-TRANSPORT
                 </span>
                 <span className="text-[11px] mono px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
                   BSC 97 / 56 / opBNB 204
@@ -806,7 +872,7 @@ export default function GhostWireDashboard() {
                 </a>
               </div>
               <p className="text-xs text-slate-400">
-                Zero-Trust Cryptographically Attested, k-Anonymous Split-Circuit Nym Mixnet Engine &amp; 7-Vector Fail-Closed Firewall for BNB Chain
+                Zero-Trust Cryptographically Attested, k-Anonymous Split-Circuit Nym Mixnet Engine &amp; 9-Vector Fail-Closed Firewall for BNB Chain
               </p>
             </div>
           </div>
@@ -857,7 +923,7 @@ export default function GhostWireDashboard() {
           <div className="rounded-xl bg-[#0d1220] border border-slate-800 p-4">
             <div className="text-[11px] uppercase tracking-wider text-slate-400">Clearnet Leak Audit</div>
             <div className="text-xl font-bold text-emerald-400 mt-1">0 Sockets</div>
-            <div className="text-[11px] text-slate-400 mt-0.5">7-Vector Firewall + Kernel Guard</div>
+            <div className="text-[11px] text-slate-400 mt-0.5">9-Vector Firewall + Kernel Guard</div>
           </div>
 
           <div className="rounded-xl bg-[#0d1220] border border-slate-800 p-4">
@@ -869,19 +935,19 @@ export default function GhostWireDashboard() {
           <div className="rounded-xl bg-[#0d1220] border border-slate-800 p-4 col-span-2 lg:col-span-1">
             <div className="text-[11px] uppercase tracking-wider text-slate-400">BSC On-Chain Proofs</div>
             <div className="text-xl font-bold text-white mt-1">
-              {bscState ? `${bscState.attestationCount} Attest · ${bscState.splitTransferCount} TX` : '1 Attest · 3 TX'}
+              {bscState ? `${bscState.attestationCount} Attest · ${bscState.splitTransferCount} TX` : '1 Attest · 1 TX'}
             </div>
-            <div className="text-[11px] text-emerald-400 mt-0.5">12/12 Hardhat · 9-Vector Firewall</div>
+            <div className="text-[11px] text-emerald-400 mt-0.5">13/13 Hardhat · 9-Vector Firewall</div>
           </div>
         </section>
 
         {/* Navigation Tabs */}
         <nav className="flex flex-wrap gap-2">
           {[
-            { key: 'mixnet', label: '1. Live Nym Mixnet & 4-Flow Routing Report', icon: Network },
-            { key: 'firewall', label: '2. 7-Vector Fail-Closed Firewall & Red-Team Gauntlet', icon: ShieldAlert },
+            { key: 'mixnet', label: '1. Live Nym Mixnet & 6-Flow Routing Report', icon: Network },
+            { key: 'firewall', label: '2. 9-Vector Fail-Closed Firewall & Red-Team Gauntlet', icon: ShieldAlert },
             { key: 'kanon', label: '3. k-Anonymous Decoy Ring & Split-Circuit Engine', icon: Layers },
-            { key: 'audit', label: '4. On-Chain BSC Attestations & 10-Fix Security Audit', icon: ShieldCheck },
+            { key: 'audit', label: '4. On-Chain BSC Attestations & 12-Fix Security Audit', icon: ShieldCheck },
           ].map(({ key, label, icon: Icon }) => (
             <button
               key={key}
@@ -913,7 +979,7 @@ export default function GhostWireDashboard() {
                   </h1>
                   <p className="text-sm text-slate-300 leading-relaxed">
                     Simple <code className="mono text-emerald-300">mixFetch</code> proxies still leak wallet clusters via repeated RPC intersection, suffer from clearnet WebRTC/WebSocket/Trojan-gateway bypasses, and rely on unverified self-reported IP screenshots.{' '}
-                    <strong className="text-white">GhostWire</strong> fuses real <code className="mono text-cyan-300">@nymproject/mix-fetch@3.1.2</code> (<code className="mono">smolmix-wasm</code>), live <code className="mono text-cyan-300">validator.nymtech.net</code> exit-node matching, a 7-vector fail-closed firewall, Epoch-Pinned <code className="mono">k=8</code> decoy rings, and EIP-712 on-chain attestations on BSC Testnet.
+                    <strong className="text-white">GhostWire</strong> fuses real <code className="mono text-cyan-300">@nymproject/mix-fetch@3.1.2</code> (<code className="mono">smolmix-wasm</code>), live <code className="mono text-cyan-300">validator.nymtech.net</code> exit-node matching, a 9-vector fail-closed firewall, Epoch-Pinned <code className="mono">k=8</code> live-EOA decoy rings, and EIP-712 v2 on-chain attestations on BSC Testnet.
                   </p>
                 </div>
 
@@ -970,24 +1036,44 @@ export default function GhostWireDashboard() {
                 <div className="grid grid-cols-2 gap-3">
                   <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-3.5">
                     <div className="text-[11px] text-slate-400">Clearnet Source IP</div>
-                    <div className="text-lg font-bold mono text-rose-300 mt-1">{activeClearIp}</div>
-                    <div className="text-[11px] text-slate-400 mt-1">3/3 Public Echo Consensus</div>
+                    <div className="text-lg font-bold mono text-rose-300 mt-1 truncate">{activeClearIp}</div>
+                    <div className="text-[11px] text-slate-400 mt-1">
+                      {browserRun
+                        ? browserRun.clearnetOptInUsed
+                          ? 'Opt-In Same-Origin Comparator'
+                          : 'Privacy-First Mode (0 Clearnet Probes)'
+                        : '3/3 Public Echo Consensus'}
+                    </div>
                   </div>
                   <div className="rounded-xl bg-emerald-950/30 border border-emerald-500/30 p-3.5">
                     <div className="text-[11px] text-emerald-300">Nym 5-Hop Exit IP</div>
                     <div className="text-lg font-bold mono text-emerald-300 mt-1">{activeMixIp}</div>
-                    <div className="text-[11px] text-emerald-400/80 mt-1">IP Masked &amp; Verified</div>
+                    <div className="text-[11px] text-emerald-400/80 mt-1">
+                      {browserRun
+                        ? browserRun.ipChanged === false
+                          ? 'WARNING: Exit IP == Clearnet'
+                          : browserRun.nymNode?.matched
+                            ? 'Exit IPR Verified in Local RAM'
+                            : 'Routed via Nym Exit (Unmatched Snapshot)'
+                        : 'IP Masked & Verified'}
+                    </div>
                   </div>
                 </div>
                 <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-3.5 text-xs space-y-1.5 mono">
                   <div className="flex justify-between">
                     <span className="text-slate-400">validator.nymtech.net Match:</span>
-                    <span className="text-emerald-300 font-semibold">{activeNodeLabel}</span>
+                    <span className={browserRun && !browserRun.nymNode?.matched ? 'text-amber-300 font-semibold' : 'text-emerald-300 font-semibold'}>
+                      {activeNodeLabel}
+                    </span>
                   </div>
                   <div className="flex justify-between gap-2">
                     <span className="text-slate-400">Exit Node Ed25519 Key:</span>
                     <span className="text-cyan-300 truncate">
-                      {browserRun?.nymNode?.ed25519Key || VERIFIED_CLI_BASELINE.nymEd25519}
+                      {browserRun
+                        ? browserRun.nymNode?.matched
+                          ? browserRun.nymNode.ed25519Key
+                          : 'Not in cached IPR snapshot'
+                        : VERIFIED_CLI_BASELINE.nymEd25519}
                     </span>
                   </div>
                   <div className="flex justify-between">
@@ -996,7 +1082,7 @@ export default function GhostWireDashboard() {
                   </div>
                   {browserRun && (
                     <div className="flex justify-between gap-2">
-                      <span className="text-slate-400">Persistent Epoch Ring Hash:</span>
+                      <span className="text-slate-400">Persistent Epoch Ring ({browserRun.liveHarvestedEoas > 0 ? `${browserRun.liveHarvestedEoas} live EOAs` : 'EOA fallback'}):</span>
                       <span className="text-amber-300 truncate">{shortHash(browserRun.ringFingerprint, 14, 10)}</span>
                     </div>
                   )}
@@ -1113,13 +1199,13 @@ export default function GhostWireDashboard() {
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="max-w-3xl space-y-1.5">
                   <div className="text-xs mono uppercase tracking-wider text-cyan-400">
-                    v1.3 Full Tri-Transport Smolmix Stack (mixFetch + mixDNS + MixWebSocket)
+                    v2.1 Full Tri-Transport Smolmix Stack (mixFetch + mixDNS + MixWebSocket)
                   </div>
                   <h2 className="font-semibold text-white text-lg">
                     Live DNS-over-Mixnet (<code className="mono text-emerald-300">mixDNS</code>) &amp; Real-Time BSC <code className="mono text-cyan-300">eth_subscribe(&quot;newHeads&quot;)</code> via <code className="mono text-cyan-300">MixWebSocket</code>
                   </h2>
                   <p className="text-xs text-slate-300 leading-relaxed">
-                    Exercises ALL THREE Nym <code className="mono">smolmix-wasm</code> transports inside one Zero-RPC CSP Web Worker: resolves BNB Chain RPC hostnames without ISP DNS leakage via <code className="mono text-emerald-300">@nymproject/mix-dns</code>, streams real-time BSC Testnet blocks via <code className="mono text-cyan-300">@nymproject/mix-websocket</code>, and simultaneously proves clearnet <code className="mono text-rose-300">new WebSocket(&apos;wss://bsc-testnet-rpc.publicnode.com&apos;)</code> is <strong className="text-white">HARD-BLOCKED</strong> by our 7-Vector Firewall!
+                    Exercises ALL THREE Nym <code className="mono">smolmix-wasm</code> transports inside one Zero-RPC CSP Web Worker: resolves BNB Chain RPC hostnames without ISP DNS leakage via <code className="mono text-emerald-300">@nymproject/mix-dns</code>, streams real-time BSC Testnet blocks via <code className="mono text-cyan-300">@nymproject/mix-websocket</code>, and simultaneously proves clearnet <code className="mono text-rose-300">new WebSocket(&apos;wss://bsc-testnet-rpc.publicnode.com&apos;)</code> is <strong className="text-white">HARD-BLOCKED</strong> by our 9-Vector Firewall!
                   </p>
                 </div>
                 <button
@@ -1188,22 +1274,21 @@ export default function GhostWireDashboard() {
           </section>
         )}
 
-        {/* TAB 2: 7-VECTOR FAIL-CLOSED EGRESS FIREWALL & LIVE RED-TEAM GAUNTLET */}
+        {/* TAB 2: 9-VECTOR FAIL-CLOSED EGRESS FIREWALL & LIVE RED-TEAM GAUNTLET */}
         {tab === 'firewall' && (
           <section className="space-y-5">
             <div className="rounded-2xl bg-[#0d1220] border border-slate-800 p-6 space-y-4">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="max-w-3xl space-y-1.5">
                   <h2 className="text-xl font-bold text-white">
-                    Part 3: 7-Vector Fail-Closed Egress Firewall &amp; Live Red-Team Leak Gauntlet
+                    Part 3: 9-Vector Fail-Closed Egress Firewall &amp; Live Red-Team Leak Gauntlet
                   </h2>
                   <p className="text-sm text-slate-300">
                     Intercepts <code className="mono text-emerald-300">fetch</code>, <code className="mono text-emerald-300">XMLHttpRequest</code>,{' '}
                     <code className="mono text-emerald-300">WebSocket</code> (strictly pinned to{' '}
-                    <strong className="text-white">{directoryInfo?.gatewayHostsCount ?? 1717}</strong> live Nym Entry Gateway hosts),{' '}
-                    <code className="mono text-emerald-300">navigator.sendBeacon</code>, <code className="mono text-emerald-300">EventSource</code>, and{' '}
-                    <code className="mono text-emerald-300">RTCPeerConnection</code> (WebRTC STUN IP leak). Also defeats{' '}
-                    <strong className="text-amber-300">Trojan Nym-Gateway Subdomain Spoofing (:9001)</strong>!
+                    <strong className="text-white">{directoryInfo?.gatewayHostsCount ?? 1717}</strong> live bonded Nym Entry Gateway hosts, TLS <code className="mono">wss://</code> only),{' '}
+                    <code className="mono text-emerald-300">navigator.sendBeacon</code>, <code className="mono text-emerald-300">EventSource</code>,{' '}
+                    <code className="mono text-emerald-300">RTCPeerConnection</code> (WebRTC STUN IP leak), <code className="mono text-emerald-300">WebTransport</code>, and <code className="mono text-emerald-300">Worker/SharedWorker</code> escapes!
                   </p>
                 </div>
 
@@ -1225,7 +1310,7 @@ export default function GhostWireDashboard() {
                     className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-rose-500 to-amber-500 hover:from-rose-400 hover:to-amber-400 text-slate-950 font-semibold text-sm inline-flex items-center gap-2 cursor-pointer"
                   >
                     <ShieldAlert className="w-4 h-4" />
-                    Fire 7-Vector Red-Team Leak Attack
+                    Fire 9-Vector Red-Team Leak Attack
                   </button>
                 </div>
               </div>
@@ -1289,7 +1374,7 @@ export default function GhostWireDashboard() {
               </div>
               {firewallLogs.length === 0 ? (
                 <div className="text-xs mono text-slate-500 py-6 text-center border border-dashed border-slate-800 rounded-xl">
-                  Click &ldquo;Fire 7-Vector Red-Team Leak Attack&rdquo; above to watch live clearnet exfiltration probes get terminated before leaving the browser.
+                  Click &ldquo;Fire 9-Vector Red-Team Leak Attack&rdquo; above to watch live clearnet exfiltration probes get terminated before leaving the browser.
                 </div>
               ) : (
                 <div className="space-y-1.5 max-h-72 overflow-y-auto mono text-xs">
@@ -1318,67 +1403,6 @@ export default function GhostWireDashboard() {
                 </div>
               )}
             </div>
-
-            {/* Live In-Browser Air-Gapped Split-Circuit EIP-712 Proof */}
-            <div className="rounded-2xl bg-[#0d1220] border border-cyan-500/30 p-6 space-y-4">
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div className="max-w-3xl space-y-1.5">
-                  <div className="text-xs mono uppercase tracking-wider text-cyan-400">
-                    v1.2 Live In-Browser Split-Circuit Verification (Zero Gas Needed)
-                  </div>
-                  <h3 className="text-lg font-bold text-white">
-                    Air-Gapped Offline EIP-712 Signing + Disjoint Pool B Verification over Nym Mixnet
-                  </h3>
-                  <p className="text-xs text-slate-300 leading-relaxed">
-                    Mints an ephemeral agent key strictly inside Chrome RAM, fetches BSC&apos;s live challenge via{' '}
-                    <code className="mono text-emerald-300">Read Pool A (publicnode.com)</code> in a <code className="mono text-amber-300">1536B</code> constant envelope,
-                    signs both an EIP-712 attestation &amp; raw EIP-155 TX <strong className="text-white">100% offline</strong>, sleeps bounded Poisson jitter,
-                    then cross-verifies <code className="mono text-cyan-300">GhostWireRegistry.hashAttestation()</code> on{' '}
-                    <code className="mono text-cyan-300">Disjoint Pool B (drpc.org)</code> over 5-Hop Nym Mixnet!
-                  </p>
-                </div>
-                <button
-                  onClick={handleRunLiveSplitCircuitProof}
-                  disabled={splitRunning}
-                  className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 hover:from-cyan-400 hover:to-emerald-400 disabled:opacity-60 text-slate-950 font-semibold text-xs inline-flex items-center gap-2 cursor-pointer"
-                >
-                  {splitRunning ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Lock className="w-4 h-4" />}
-                  {splitRunning ? 'Running Split-Circuit Proof...' : 'Run Live Air-Gapped Split-Circuit Proof'}
-                </button>
-              </div>
-
-              {splitStatus && (
-                <div className="rounded-xl bg-cyan-500/10 border border-cyan-500/30 px-4 py-2.5 text-xs mono text-cyan-200">
-                  {splitStatus}
-                </div>
-              )}
-              {splitError && (
-                <div className="rounded-xl bg-rose-500/10 border border-rose-500/40 px-4 py-2.5 text-xs mono text-rose-200">
-                  Error: {splitError}
-                </div>
-              )}
-
-              {splitProof && (
-                <div className="grid md:grid-cols-2 gap-3 text-xs mono">
-                  <div className="rounded-xl bg-slate-950/70 border border-emerald-500/30 p-4 space-y-1.5">
-                    <div className="text-emerald-300 font-semibold">
-                      Split-Circuit Verdict: {splitProof.digestExactMatch && splitProof.signerExactMatch ? 'EXACT MATCH (VERIFIED)' : 'MISMATCH'}
-                    </div>
-                    <div>Ephemeral RAM Signer: <span className="text-white">{shortHash(splitProof.ephemeralAgent, 12, 8)}</span></div>
-                    <div>Read Pool A ({splitProof.readPoolMs}ms): <span className="text-emerald-300">publicnode.com</span></div>
-                    <div>Broadcast Pool B ({splitProof.poolBVerifyMs}ms): <span className="text-cyan-300">drpc.org (Disjoint: {String(splitProof.endpointsDisjoint)})</span></div>
-                    <div>Poisson Jitter + Envelope: <span className="text-amber-300">{splitProof.poissonDelayMs} ms · {splitProof.envelopeBytes}B fixed</span></div>
-                  </div>
-                  <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-4 space-y-1.5">
-                    <div className="text-cyan-300 font-semibold">Cryptographic Digest &amp; Offline Raw TX</div>
-                    <div>BSC Anchor Block: <span className="text-amber-300">#{splitProof.challengeBlock}</span></div>
-                    <div className="truncate">Local EIP-712 Digest: <span className="text-emerald-300">{splitProof.localEip712Digest}</span></div>
-                    <div className="truncate">Pool B On-Chain Hash: <span className="text-emerald-300">{splitProof.onChainHashAttestation}</span></div>
-                    <div className="truncate">Air-Gapped Raw TX: <span className="text-slate-400">{shortHash(splitProof.rawSignedTxPreview, 24, 12)}</span></div>
-                  </div>
-                </div>
-              )}
-            </div>
           </section>
         )}
 
@@ -1391,7 +1415,7 @@ export default function GhostWireDashboard() {
                   Intersection-Proof Epoch-Pinned k-Anonymous Decoy Ring &amp; Split-Circuit Decorrelation
                 </h2>
                 <p className="text-sm text-slate-300 max-w-4xl">
-                  Even behind Nym Mixnet, naive wallets leak your portfolio cluster to BSC RPC nodes—and naive random decoys collapse in just 2 refreshes via set intersection (<code className="mono text-rose-300">Batch₁ ∩ Batch₂ = &#123;target&#125;</code>). GhostWire deterministically pins <code className="mono text-emerald-300">k - 1</code> real BSC decoys via <code className="mono text-cyan-300">keccak256(localSalt || epochId || target)</code> so entropy stays mathematically locked at <code className="mono text-emerald-300">log₂(k)</code> across infinite refreshes, pads JSON-RPC batches to 256-byte buckets, signs offline, and broadcasts via disjoint Pool B!
+                  Even behind Nym Mixnet, naive wallets leak your portfolio cluster to BSC RPC nodes—and naive random decoys collapse in just 2 refreshes via set intersection (<code className="mono text-rose-300">Batch₁ ∩ Batch₂ = &#123;target&#125;</code>). GhostWire harvests live active BSC EOAs over Nym Mixnet, deterministically pins <code className="mono text-emerald-300">k - 1</code> pure-EOA decoys via <code className="mono text-cyan-300">keccak256(localSalt || epochId || target)</code> so entropy stays mathematically locked at <code className="mono text-emerald-300">log₂(k)</code> across infinite refreshes, pads JSON-RPC batches to a 2048B constant envelope, signs offline, and broadcasts via disjoint Pool B!
                 </p>
               </div>
 
@@ -1481,7 +1505,7 @@ export default function GhostWireDashboard() {
                 <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-4 space-y-2">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-semibold text-white">
-                      Live Shuffled Epoch-Pinned Batch (1536B Constant-Envelope Payload Padding)
+                      Live Shuffled Epoch-Pinned Batch (2048B Constant-Envelope Payload Padding)
                     </span>
                     <span className="mono text-cyan-300">
                       Split-Circuit: Read Pool A (publicnode.com) ≠ Broadcast Pool B (drpc.org)
@@ -1593,19 +1617,19 @@ export default function GhostWireDashboard() {
               <div className="grid md:grid-cols-3 gap-3 text-xs">
                 {[
                   {
-                    title: '1. Deploy GhostWireRegistry v1.1',
+                    title: '1. Deploy GhostWireRegistry v2.1',
                     hash: DEPLOY_TX_HASH,
-                    sub: 'Exact-Match Verified · Fork-Safe EIP-712 + Nonce Binding',
+                    sub: 'Exact-Match Verified · Per-Auditor Replay Protection + Fork-Safe EIP-712 v2',
                   },
                   {
-                    title: '2. EIP-712 Nym Routing Attestation TX',
+                    title: '2. EIP-712 v2 Nym Routing Attestation TX',
                     hash: ATTESTATION_TX_HASH,
-                    sub: 'Broadcast over 5-Hop Nym Mixnet -> Pool B (drpc.org) · Node #2836 (FR)',
+                    sub: `Broadcast over 5-Hop Nym Mixnet -> Pool B (drpc.org) · Node #${VERIFIED_CLI_BASELINE.nymNodeId} (${VERIFIED_CLI_BASELINE.nymLocation})`,
                   },
                   {
                     title: '3. Split-Circuit Private BNB Transfer TX',
                     hash: SPLIT_TRANSFER_TX_HASH,
-                    sub: 'Air-Gapped Sign + Poisson Jitter + Pool B Nym Broadcast (872 ms)',
+                    sub: 'Air-Gapped Sign + Poisson Jitter + Disjoint Pool B Nym Broadcast',
                   },
                 ].map((item) => (
                   <a
@@ -1625,9 +1649,40 @@ export default function GhostWireDashboard() {
                 ))}
               </div>
 
+              {bscState && bscState.auditorAttestations && bscState.auditorAttestations.length > 0 && (
+                <div className="space-y-2">
+                  <div className="text-xs mono text-emerald-400 uppercase">
+                    Grief-Proof Auditor Index: getAttestationsByAuditor({shortHash(AUDITOR_ADDRESS, 8, 6)})
+                  </div>
+                  {bscState.auditorAttestations.map((a) => (
+                    <div
+                      key={`aud-${a.id}`}
+                      className="rounded-xl bg-cyan-950/20 border border-cyan-500/30 p-3.5 text-xs mono grid sm:grid-cols-4 gap-2"
+                    >
+                      <div>
+                        <span className="text-slate-400">Attestation #</span>
+                        <span className="text-white font-bold">{a.id}</span> (nonce {a.nonce})
+                      </div>
+                      <div>
+                        <span className="text-slate-400">Nym Exit: </span>
+                        <span className="text-emerald-300 font-semibold">Node #{a.nymNodeId}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400">Coverage: </span>
+                        <span className="text-cyan-300">{a.flowCount} flows · k={a.kAnonymity} · 0 leaks</span>
+                      </div>
+                      <div className="truncate">
+                        <span className="text-slate-400">Anchor: </span>
+                        <span className="text-amber-300">#{a.challengeBlockNumber}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
               {bscState && bscState.recentAttestations.length > 0 && (
                 <div className="space-y-2">
-                  <div className="text-xs mono text-slate-400 uppercase">Live Contract Storage: getRecentAttestations()</div>
+                  <div className="text-xs mono text-slate-400 uppercase">Global Feed: getRecentAttestations()</div>
                   {bscState.recentAttestations.map((a) => (
                     <div
                       key={a.id}
@@ -1655,10 +1710,10 @@ export default function GhostWireDashboard() {
               )}
             </div>
 
-            {/* 5-Fix Pre-Deploy Security Audit Table */}
+            {/* 12-Fix Pre-Deploy & Red-Team Security Audit Table */}
             <div className="rounded-2xl bg-[#0d1220] border border-slate-800 p-5 space-y-3">
               <h2 className="font-semibold text-white text-lg">
-                Security Audit &amp; v1.3 Tri-Transport Hardening Record (10 Real Fixes · 10/10 Hardhat + 4/4 SDK Tests PASS)
+                Security Audit &amp; v2.1 Red-Team Hardening Record (12 Real Fixes · 13/13 Hardhat + 4/4 SDK Tests PASS)
               </h2>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs border-collapse">
@@ -1666,7 +1721,7 @@ export default function GhostWireDashboard() {
                     <tr className="border-b border-slate-800 text-slate-400 mono">
                       <th className="py-2 pr-3">ID</th>
                       <th className="py-2 pr-3">File</th>
-                      <th className="py-2 pr-3">Vulnerability Found Before Deploy</th>
+                      <th className="py-2 pr-3">Vulnerability Found During Red-Team Audit</th>
                       <th className="py-2">Verified Patch</th>
                     </tr>
                   </thead>
@@ -1692,84 +1747,6 @@ export default function GhostWireDashboard() {
                   </tbody>
                 </table>
               </div>
-            </div>
-
-            {/* Tri-Transport Smolmix Panel: mixDNS + MixWebSocket live BSC newHeads vs Clearnet WebSocket BLOCKED */}
-            <div className="rounded-2xl bg-[#0d1220] border border-cyan-500/30 p-5 space-y-4">
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div className="max-w-3xl space-y-1.5">
-                  <div className="text-xs mono uppercase tracking-wider text-cyan-400">
-                    v1.3 Full Tri-Transport Smolmix Stack (mixFetch + mixDNS + MixWebSocket)
-                  </div>
-                  <h2 className="font-semibold text-white text-lg">
-                    Live DNS-over-Mixnet (<code className="mono text-emerald-300">mixDNS</code>) &amp; Real-Time BSC <code className="mono text-cyan-300">eth_subscribe(&quot;newHeads&quot;)</code> via <code className="mono text-cyan-300">MixWebSocket</code>
-                  </h2>
-                  <p className="text-xs text-slate-300 leading-relaxed">
-                    Exercises ALL THREE Nym <code className="mono">smolmix-wasm</code> transports inside one Zero-RPC CSP Web Worker: resolves BNB Chain RPC hostnames without ISP DNS leakage via <code className="mono text-emerald-300">@nymproject/mix-dns</code>, streams real-time BSC Testnet blocks via <code className="mono text-cyan-300">@nymproject/mix-websocket</code>, and simultaneously proves clearnet <code className="mono text-rose-300">new WebSocket(&apos;wss://bsc-testnet-rpc.publicnode.com&apos;)</code> is <strong className="text-white">HARD-BLOCKED</strong> by our 7-Vector Firewall!
-                  </p>
-                </div>
-                <button
-                  onClick={handleRunTriTransport}
-                  disabled={triRunning}
-                  className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 hover:from-cyan-400 hover:to-emerald-400 disabled:opacity-60 text-slate-950 font-semibold text-xs inline-flex items-center gap-2 cursor-pointer"
-                >
-                  {triRunning ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Radio className="w-4 h-4" />}
-                  {triRunning ? 'Streaming over Nym Mixnet...' : 'Run Live mixDNS + MixWebSocket BSC Stream'}
-                </button>
-              </div>
-
-              {triStatus && (
-                <div className="rounded-xl bg-cyan-500/10 border border-cyan-500/30 px-4 py-2.5 text-xs mono text-cyan-200">
-                  {triStatus}
-                </div>
-              )}
-              {triError && (
-                <div className="rounded-xl bg-rose-500/10 border border-rose-500/40 px-4 py-2.5 text-xs mono text-rose-200">
-                  Error: {triError}
-                </div>
-              )}
-
-              {triProof && (
-                <div className="grid md:grid-cols-2 gap-4 text-xs mono">
-                  <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-4 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-emerald-300 font-semibold">1. mixDNS (DNS-over-Mixnet — 0 ISP DNS Leaks)</span>
-                      <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[10px]">VERIFIED</span>
-                    </div>
-                    {triProof.dnsResults.map((d) => (
-                      <div key={d.hostname} className="flex items-center justify-between gap-2 rounded bg-slate-900/70 px-2.5 py-1.5">
-                        <span className="text-slate-300 truncate">{d.hostname}</span>
-                        <span className="text-cyan-300 shrink-0">{d.resolvedIp} ({d.latencyMs}ms)</span>
-                      </div>
-                    ))}
-                    <div className="rounded bg-rose-950/30 border border-rose-500/30 px-2.5 py-2 text-[11px]">
-                      <div className="text-rose-300 font-semibold">
-                        Clearnet new WebSocket(&apos;wss://bsc-testnet-rpc.publicnode.com&apos;): {triProof.clearnetWsBlocked ? 'HARD-BLOCKED' : 'LEAKED'}
-                      </div>
-                      <div className="text-slate-400 truncate mt-0.5">{triProof.clearnetWsBlockReason}</div>
-                    </div>
-                  </div>
-
-                  <div className="rounded-xl bg-slate-950/70 border border-emerald-500/30 p-4 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-cyan-300 font-semibold">2. MixWebSocket BSC newHeads ({triProof.wsConnectMs}ms connect)</span>
-                      <span className="px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 text-[10px]">5-HOP SPHINX</span>
-                    </div>
-                    <div className="text-[11px] text-slate-400 truncate">
-                      Subscription ID: <span className="text-amber-300">{triProof.subscriptionId || 'active'}</span>
-                    </div>
-                    <div className="space-y-1.5">
-                      {triProof.liveHeads.map((h) => (
-                        <div key={h.blockNumber} className="flex items-center justify-between gap-2 rounded bg-emerald-950/30 border border-emerald-500/20 px-2.5 py-1.5">
-                          <span className="text-emerald-300 font-semibold">Block #{h.blockNumber}</span>
-                          <span className="text-slate-300">{shortHash(h.blockHash, 12, 8)}</span>
-                          <span className="text-cyan-300">{h.elapsedMs}ms</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              )}
             </div>
           </section>
         )}

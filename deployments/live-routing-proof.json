@@ -1,8 +1,8 @@
 {
-  "generatedAtIso": "2026-12-17T15:17:40.286Z",
+  "generatedAtIso": "2026-12-17T16:05:29.123Z",
   "sdkVersion": "2.0.0",
   "runtime": "Node.js v24.22.3 + @nymproject/mix-fetch@3.1.2 + mix-dns@0.3.7 + mix-websocket@0.3.7",
-  "tunnelBootMs": 6406,
+  "tunnelBootMs": 7406,
   "outboundFlows": [
     {
       "flowName": "Nym Topology Discovery (Bootstrap)",
@@ -67,14 +67,14 @@
         "provider": "api4.ipify.org",
         "url": "https://api4.ipify.org?format=json",
         "ip": "117.5.x.x (redacted)",
-        "latencyMs": 2998,
+        "latencyMs": 749,
         "ok": true
       },
       {
         "provider": "ipv4.icanhazip.com",
         "url": "https://ipv4.icanhazip.com",
         "ip": "117.5.x.x (redacted)",
-        "latencyMs": 127,
+        "latencyMs": 134,
         "ok": true
       },
       {
@@ -89,41 +89,41 @@
       {
         "provider": "api4.ipify.org",
         "url": "https://api4.ipify.org?format=json",
-        "ip": "185.100.86.130",
-        "latencyMs": 6588,
+        "ip": "38.45.82.84",
+        "latencyMs": 7306,
         "ok": true
       },
       {
         "provider": "ipv4.icanhazip.com",
         "url": "https://ipv4.icanhazip.com",
-        "ip": "185.100.86.130",
-        "latencyMs": 6602,
+        "ip": "38.45.82.84",
+        "latencyMs": 5867,
         "ok": true
       },
       {
         "provider": "checkip.amazonaws.com",
         "url": "https://checkip.amazonaws.com",
-        "ip": "185.100.86.130",
-        "latencyMs": 5972,
+        "ip": "38.45.82.84",
+        "latencyMs": 5418,
         "ok": true
       }
     ],
     "clearnetIp": "117.5.x.x (redacted)",
-    "mixnetExitIp": "185.100.86.130",
+    "mixnetExitIp": "38.45.82.84",
     "ipChanged": true,
     "multiEchoConsensus": true,
     "nymDirectoryMatch": {
       "matched": true,
-      "nodeId": 2918,
-      "hostname": "exit-node.finland-25.nym.cat",
-      "ed25519Key": "BnNqfKM2KXC85jpf8xdzZtyjLFc7ixFq2S4b2wF3r4Yg",
-      "location": "FI",
-      "exitIprAddress": "2WPW1QK1gcrLYedcEHBS73UVQ9dCMtHzwcsTN4xyzqs8.DK4GKLSgdWLZ62Z3KmacQPwczHFD8Hx9Gmpiu2sYvTp9@BnNqfKM2KXC85jpf8xdzZtyjLFc7ixFq2S4b2wF3r4Yg",
-      "exitNrAddress": "76ChbqhhvbRLR2GtXTuGWVSfGGBGXbk59VwMqSwd4eBt.G2SCUNexYx5rXCbPLBL8z6jaCpCsj6g5uqmohAuK55nU@BnNqfKM2KXC85jpf8xdzZtyjLFc7ixFq2S4b2wF3r4Yg",
+      "nodeId": 3509,
+      "hostname": "mlada.onchainaustria.at",
+      "ed25519Key": "CpwzfqW5CUX18SRj3wKcK8dDgTMyEpKW1JPVxBwU4MUT",
+      "location": "CZ",
+      "exitIprAddress": "2Wh6oxQrW1KYvSPoocnJ6p1UyXB5ZNtxq55DgcCduRWb.F68tctVqEzgYtbp9kbMbjhscXg1FKGbEZfTznaaMyLdw@CpwzfqW5CUX18SRj3wKcK8dDgTMyEpKW1JPVxBwU4MUT",
+      "exitNrAddress": "EhR88XEy8eCHWRE8QKKsWaygoCHhcdSW59YbKCHftjCi.AcVCpzzc2vq1j6i6skTUYibBSNEdfM4NvS2Ja7YngJ35@CpwzfqW5CUX18SRj3wKcK8dDgTMyEpKW1JPVxBwU4MUT",
       "buildVersion": "1.46.0",
-      "lastPolled": "2026-12-17 15:04:56.310111236 +00:00:00",
+      "lastPolled": "2026-12-17 15:55:32.30232914 +00:00:00",
       "ipAddresses": [
-        "185.100.86.130"
+        "38.45.82.84"
       ],
       "directoryTotalNodes": 903
     }
@@ -186,7 +186,7 @@
         "attackName": "Plaintext ws:// TLS Downgrade (:9001)",
         "target": "ws://185.100.86.112:9001/",
         "blocked": true,
-        "detail": "Blocked plaintext ws:// WebSocket (185.100.86.112) — TLS wss:// mandatory"
+        "detail": "[GhostWire Firewall] Blocked plaintext ws:// WebSocket (185.100.86.112) — TLS wss:// mandatory"
       },
       {
         "vector": "webtransport",
@@ -213,44 +213,44 @@
       "flowName": "BSC Testnet Live Block & Challenge",
       "chain": "BSC Testnet (97)",
       "rpcMethod": "eth_blockNumber (2048B)",
-      "clearnetMs": 189,
-      "mixnetMs": 3498,
-      "overheadMs": 3309,
-      "overheadRatio": 18.51,
-      "verifiedResult": "#149024509"
+      "clearnetMs": 233,
+      "mixnetMs": 2827,
+      "overheadMs": 2594,
+      "overheadRatio": 12.13,
+      "verifiedResult": "#149030826"
     },
     {
       "flowId": "flow-2",
       "flowName": "k=8 Epoch-Pinned Anonymous Balance Batch",
       "chain": "BSC Testnet (97)",
       "rpcMethod": "eth_getBalance (8x · 2048B)",
-      "clearnetMs": 345,
-      "mixnetMs": 1416,
-      "overheadMs": 1071,
-      "overheadRatio": 4.1,
-      "verifiedResult": "0.1602 tBNB (2048B)"
+      "clearnetMs": 329,
+      "mixnetMs": 1382,
+      "overheadMs": 1053,
+      "overheadRatio": 4.2,
+      "verifiedResult": "0.1416 tBNB (2048B)"
     },
     {
       "flowId": "flow-3",
       "flowName": "BSC Mainnet Head Verification",
       "chain": "BSC Mainnet (56)",
       "rpcMethod": "eth_blockNumber (2048B)",
-      "clearnetMs": 206,
-      "mixnetMs": 7634,
-      "overheadMs": 7428,
-      "overheadRatio": 37.06,
-      "verifiedResult": "#139895719"
+      "clearnetMs": 191,
+      "mixnetMs": 6333,
+      "overheadMs": 6142,
+      "overheadRatio": 33.16,
+      "verifiedResult": "#139902079"
     },
     {
       "flowId": "flow-4",
       "flowName": "opBNB Mainnet L2 Head Verification",
       "chain": "opBNB Mainnet (204)",
       "rpcMethod": "eth_blockNumber (2048B)",
-      "clearnetMs": 393,
-      "mixnetMs": 9876,
-      "overheadMs": 9483,
-      "overheadRatio": 25.13,
-      "verifiedResult": "#217614798"
+      "clearnetMs": 397,
+      "mixnetMs": 8063,
+      "overheadMs": 7666,
+      "overheadRatio": 20.31,
+      "verifiedResult": "#217626243"
     },
     {
       "flowId": "flow-5",
@@ -258,44 +258,44 @@
       "chain": "BSC Testnet (97)",
       "rpcMethod": "mixDNS (A record)",
       "clearnetMs": 7,
-      "mixnetMs": 10460,
-      "overheadMs": 10453,
-      "overheadRatio": 1494.29,
-      "verifiedResult": "104.20.24.117 / 104.20.46.180"
+      "mixnetMs": 11637,
+      "overheadMs": 11630,
+      "overheadRatio": 1662.43,
+      "verifiedResult": "172.66.150.162 / 172.66.146.203"
     },
     {
       "flowId": "flow-6",
       "flowName": "Live BSC newHeads Stream (MixWebSocket)",
       "chain": "BSC Testnet (97)",
       "rpcMethod": "eth_subscribe(\"newHeads\")",
-      "clearnetMs": 214,
-      "mixnetMs": 2229,
-      "overheadMs": 2015,
-      "overheadRatio": 10.42,
-      "verifiedResult": "3 live blocks (#149024559..#149024561)"
+      "clearnetMs": 241,
+      "mixnetMs": 2134,
+      "overheadMs": 1893,
+      "overheadRatio": 8.85,
+      "verifiedResult": "3 live blocks (#149030903..#149030905)"
     }
   ],
   "onChainAttestation": {
     "chainId": 97,
-    "registryAddress": "0xc76F3D088f6De86eC0E565E4e290E134a17173D2",
-    "txHash": "0x7e6c4076d4e397454e2eb6c0fdbcf5a74003ba7dfcd5ae2279b21f7baf60eebb",
-    "challengeBlockNumber": 149024565,
-    "challengeBlockHash": "0x8a08684ddfec6422ef81a12e3d5cdc982c64dd33a23f616422e9e4d8c4f625fd",
-    "transcriptHash": "0x6405997b60492e6e96fd4256c359d01a10ce309daf49088f7da7407ed5f86c7d",
+    "registryAddress": "0x1286020f74074f3265293cBe86e6d0A6B62f6115",
+    "txHash": "0xc18abaf22789b8f67d9fdc88626f9c00c66f84db5c4afa04f272c99873989fd6",
+    "challengeBlockNumber": 149030907,
+    "challengeBlockHash": "0x62dc1010dcb229cc8b2b3a62aa51c69a829d350da460df3f730b5e1a95d7d07e",
+    "transcriptHash": "0xb3f839e6ea1aeb91c40160c9374013de84265e119f0f4c04d43eb3257193f8e2",
     "readEndpoint": "https://bsc-testnet-rpc.publicnode.com",
     "broadcastEndpoint": "https://bsc-testnet.drpc.org",
     "endpointsDisjoint": true,
-    "poissonDelayMs": 291,
-    "broadcastMixnetMs": 3964
+    "poissonDelayMs": 149,
+    "broadcastMixnetMs": 4037
   },
   "splitTransferTx": {
-    "txHash": "0x40653122030f5408051fb54cecd547c5428dcfad48e43647ef8a4db6e30397ee",
+    "txHash": "0xf32fced53fa4d1215626603ac9d688723721bc00b6b0ca0b806c92d32d335247",
     "from": "0xC98302d93a5F851bC31aFC75877432774B9938fF",
-    "to": "0xc76F3D088f6De86eC0E565E4e290E134a17173D2",
+    "to": "0x1286020f74074f3265293cBe86e6d0A6B62f6115",
     "nonceReadEndpoint": "https://bsc-testnet-rpc.publicnode.com",
     "broadcastEndpoint": "https://bsc-testnet.drpc.org",
     "endpointsDisjoint": true,
-    "poissonDelayMs": 460,
-    "broadcastMixnetMs": 1967
+    "poissonDelayMs": 217,
+    "broadcastMixnetMs": 1853
   }
 }

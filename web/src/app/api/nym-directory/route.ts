@@ -43,8 +43,36 @@ interface RawNymNode {
   };
 }
 
-const IP_LITERAL_RE = /^(?:(?:\d{1,3}\.){3}\d{1,3}|[0-9a-fA-F:]{3,39})$/;
+const IPV4_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
+const IPV6_RE = /^(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}$/i;
 const VALID_FQDN_RE = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/;
+const BLOCKED_HOST_SUBSTRINGS = [
+  'bnbchain', 'publicnode', 'drpc', 'omniatech', 'ankr', 'nodereal', 'binance',
+  'llamarpc', '1rpc', 'infura', 'alchemy', 'quicknode', 'localhost', 'internal', 'local',
+];
+
+function isPublicIpLiteral(ip: string): boolean {
+  const m4 = ip.match(IPV4_RE);
+  if (m4) {
+    const [a, b, c, d] = [Number(m4[1]), Number(m4[2]), Number(m4[3]), Number(m4[4])];
+    if (a > 255 || b > 255 || c > 255 || d > 255) return false;
+    if (a === 0 || a === 10 || a === 127) return false; // 0.0.0.0/8, 10/8, loopback
+    if (a === 100 && b >= 64 && b <= 127) return false; // CGNAT
+    if (a === 169 && b === 254) return false; // link-local
+    if (a === 172 && b >= 16 && b <= 31) return false; // RFC1918
+    if (a === 192 && b === 168) return false; // RFC1918
+    if (a >= 224) return false; // multicast / reserved
+    return true;
+  }
+  if (IPV6_RE.test(ip) && ip.includes(':')) {
+    const low = ip.toLowerCase();
+    if (low === '::' || low === '::1' || low.startsWith('fc') || low.startsWith('fd') || low.startsWith('fe80:')) {
+      return false;
+    }
+    return true;
+  }
+  return false;
+}
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -82,28 +110,36 @@ export async function GET(request: Request) {
         const hostname = n.description?.host_information?.hostname?.trim().toLowerCase() ?? '';
         const ips = n.description?.host_information?.ip_address ?? [];
 
-        // Red-Team v2.0 Fix [HIGH-3]: Only allowlist bonded declared_role.entry === true gateways
-        // (IP literals + validated FQDNs for TLS SNI `wss://<entry-gateway>:9000|9001`, never unbonded hosts or RPCs).
-        if (isEntry && hostname && VALID_FQDN_RE.test(hostname) && !hostname.includes('bnbchain') && !hostname.includes('publicnode') && !hostname.includes('drpc')) {
+        // Red-Team v2.1 Fix [HIGH-1]: Strict public IP & non-RPC FQDN filtering for bonded declared_role.entry === true
+        if (
+          isEntry &&
+          hostname &&
+          VALID_FQDN_RE.test(hostname) &&
+          !BLOCKED_HOST_SUBSTRINGS.some((bad) => hostname.includes(bad))
+        ) {
           entryIpSet.add(hostname);
         }
 
         for (const rawIp of ips) {
-          const ip = rawIp.trim().toLowerCase();
-          if (!IP_LITERAL_RE.test(ip)) continue;
+          const ip = rawIp.trim().toLowerCase().replace(/^\[|\]$/g, '');
+          if (!isPublicIpLiteral(ip)) continue;
           if (isEntry) {
             entryIpSet.add(ip);
           }
-          ipIndexMap.set(ip, {
-            nodeId: n.node_id,
-            hostname,
-            location: n.description?.auxiliary_details?.location ?? '',
-            ed25519Key: n.description?.host_information?.keys?.ed25519 ?? '',
-            exitIprAddress: n.description?.ip_packet_router?.address ?? '',
-            buildVersion: n.description?.build_information?.build_version ?? '',
-            isEntry,
-            isExitIpr,
-          });
+          // Round-2 MED-1 FIX: Never let a non-exit node overwrite a verified Exit IPR entry!
+          const existing = ipIndexMap.get(ip);
+          if (!existing || (!existing.isExitIpr && isExitIpr)) {
+            ipIndexMap.set(ip, {
+              nodeId: n.node_id,
+              hostname,
+              location: n.description?.auxiliary_details?.location ?? '',
+              ed25519Key: n.description?.host_information?.keys?.ed25519 ?? '',
+              exitIprAddress: n.description?.ip_packet_router?.address ?? '',
+              buildVersion: n.description?.build_information?.build_version ?? '',
+              isEntry,
+              isExitIpr,
+            });
+          }
         }
       }
 

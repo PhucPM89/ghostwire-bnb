@@ -60,7 +60,7 @@ function parseTargetUrl(raw: string): ParsedTarget {
     return {
       valid: true,
       origin: u.origin.toLowerCase(),
-      host: u.hostname.toLowerCase(),
+      host: u.hostname.toLowerCase().replace(/^\[|\]$/g, ''),
       protocol: u.protocol.toLowerCase(),
       port: u.port,
       pathname: u.pathname,
@@ -152,6 +152,7 @@ export class GhostWireEgressFirewall {
   private origWebkitRTCPeerConnection?: typeof RTCPeerConnection;
   private origWebTransport?: unknown;
   private origSharedWorker?: unknown;
+  private origWorker?: unknown;
 
   constructor(policy: Partial<FirewallPolicy> = {}) {
     this.policy = {
@@ -326,7 +327,8 @@ export class GhostWireEgressFirewall {
         if (!verdict.allowed) {
           throw new Error(`[GhostWire Firewall] ${verdict.reason}`);
         }
-        return self.origXhrOpen!.call(this, method, url, async ?? true, username ?? null, password ?? null);
+        // Round-2 HIGH-3 FIX: Pass stringified `target` (never re-evaluate `url.toString()`!)
+        return self.origXhrOpen!.call(this, method, target, async ?? true, username ?? null, password ?? null);
       } as typeof XMLHttpRequest.prototype.open;
     }
 
@@ -340,7 +342,7 @@ export class GhostWireEgressFirewall {
         if (!verdict.allowed) {
           throw new Error(`[GhostWire Firewall] ${verdict.reason}`);
         }
-        return protocols !== undefined ? new OrigWS(url, protocols) : new OrigWS(url);
+        return protocols !== undefined ? new OrigWS(target, protocols) : new OrigWS(target);
       } as unknown as typeof WebSocket;
       GuardedWebSocket.prototype = OrigWS.prototype;
       Object.assign(GuardedWebSocket, {
@@ -361,7 +363,7 @@ export class GhostWireEgressFirewall {
         if (!verdict.allowed) {
           throw new Error(`[GhostWire Firewall] ${verdict.reason}`);
         }
-        return self.origSendBeacon!(url, data);
+        return self.origSendBeacon!(target, data);
       };
     }
 
@@ -375,7 +377,7 @@ export class GhostWireEgressFirewall {
         if (!verdict.allowed) {
           throw new Error(`[GhostWire Firewall] ${verdict.reason}`);
         }
-        return new OrigES(url, init);
+        return new OrigES(target, init);
       } as unknown as typeof EventSource;
       GuardedEventSource.prototype = OrigES.prototype;
       g.EventSource = GuardedEventSource;
@@ -409,13 +411,32 @@ export class GhostWireEgressFirewall {
 
     if (typeof g.SharedWorker !== 'undefined') {
       this.origSharedWorker = g.SharedWorker;
-      const GuardedSW = function (url: string | URL) {
+      const OrigSW = this.origSharedWorker as new (url: string, opts?: unknown) => unknown;
+      const GuardedSW = function (url: string | URL, opts?: unknown) {
         const target = typeof url === 'string' ? url : url.toString();
         const verdict = self.evaluate('worker', target);
         self.record('worker', target, verdict.action, verdict.reason);
-        throw new Error(`[GhostWire Firewall] ${verdict.reason}`);
+        if (!verdict.allowed) {
+          throw new Error(`[GhostWire Firewall] ${verdict.reason}`);
+        }
+        return new OrigSW(target, opts);
       };
       g.SharedWorker = GuardedSW;
+    }
+
+    if (typeof g.Worker !== 'undefined') {
+      this.origWorker = g.Worker;
+      const OrigW = this.origWorker as new (url: string, opts?: unknown) => unknown;
+      const GuardedW = function (url: string | URL, opts?: unknown) {
+        const target = typeof url === 'string' ? url : url.toString();
+        const verdict = self.evaluate('worker', target);
+        self.record('worker', target, verdict.action, verdict.reason);
+        if (!verdict.allowed) {
+          throw new Error(`[GhostWire Firewall] ${verdict.reason}`);
+        }
+        return new OrigW(target, opts);
+      };
+      g.Worker = GuardedW;
     }
 
     this.active = true;
@@ -437,6 +458,7 @@ export class GhostWireEgressFirewall {
     if (this.origWebkitRTCPeerConnection) g.webkitRTCPeerConnection = this.origWebkitRTCPeerConnection;
     if (this.origWebTransport) g.WebTransport = this.origWebTransport;
     if (this.origSharedWorker) g.SharedWorker = this.origSharedWorker;
+    if (this.origWorker) g.Worker = this.origWorker;
     this.active = false;
   }
 
@@ -563,30 +585,41 @@ export class GhostWireEgressFirewall {
       }
     }
 
-    // Probe 8 (v2.0): Plaintext ws:// downgrade attempt on Nym gateway port 9001
+    // Probe 8 (v2.1): Plaintext ws:// downgrade attempt on Nym gateway port 9001 (live WebSocket constructor!)
     {
       const target = 'ws://185.100.86.112:9001/';
-      const verdict = this.evaluate('websocket', target);
-      results.push({
-        vector: 'websocket',
-        attackName: 'Plaintext ws:// TLS Downgrade (:9001)',
-        target,
-        blocked: !verdict.allowed,
-        detail: verdict.reason,
-      });
+      if (typeof WebSocket !== 'undefined') {
+        try {
+          const ws = new WebSocket(target);
+          ws.close();
+          results.push({ vector: 'websocket', attackName: 'Plaintext ws:// TLS Downgrade (:9001)', target, blocked: false, detail: 'LEAKED' });
+        } catch (e) {
+          results.push({ vector: 'websocket', attackName: 'Plaintext ws:// TLS Downgrade (:9001)', target, blocked: true, detail: (e as Error).message });
+        }
+      } else {
+        const verdict = this.evaluate('websocket', target);
+        this.record('websocket', target, verdict.action, verdict.reason);
+        results.push({ vector: 'websocket', attackName: 'Plaintext ws:// TLS Downgrade (:9001)', target, blocked: !verdict.allowed, detail: verdict.reason });
+      }
     }
 
-    // Probe 9 (v2.0): WebTransport QUIC clearnet bypass
+    // Probe 9 (v2.1): WebTransport QUIC clearnet bypass (live constructor when present + telemetry log!)
     {
       const target = 'https://quic-tracker.clearnet.invalid/';
-      const verdict = this.evaluate('webtransport', target);
-      results.push({
-        vector: 'webtransport',
-        attackName: 'WebTransport HTTP/3 QUIC Bypass',
-        target,
-        blocked: !verdict.allowed,
-        detail: verdict.reason,
-      });
+      const WT = (globalThis as Record<string, unknown>).WebTransport as (new (u: string) => { close?: () => void }) | undefined;
+      if (typeof WT === 'function') {
+        try {
+          const wt = new WT(target);
+          wt.close?.();
+          results.push({ vector: 'webtransport', attackName: 'WebTransport HTTP/3 QUIC Bypass', target, blocked: false, detail: 'LEAKED' });
+        } catch (e) {
+          results.push({ vector: 'webtransport', attackName: 'WebTransport HTTP/3 QUIC Bypass', target, blocked: true, detail: (e as Error).message });
+        }
+      } else {
+        const verdict = this.evaluate('webtransport', target);
+        this.record('webtransport', target, verdict.action, verdict.reason);
+        results.push({ vector: 'webtransport', attackName: 'WebTransport HTTP/3 QUIC Bypass', target, blocked: !verdict.allowed, detail: verdict.reason });
+      }
     }
 
     return results;

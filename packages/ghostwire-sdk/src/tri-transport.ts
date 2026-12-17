@@ -125,5 +125,10 @@ export function subscribeBnbNewHeadsOverMixnet(
     ws.addEventListener('error', (err: Event) => {
       finish(err instanceof Error ? err : new Error('MixWebSocket error'));
     });
+
+    ws.addEventListener('close', () => {
+      if (heads.length > 0) finish();
+      else finish(new Error('MixWebSocket closed by remote RPC before receiving block heads'));
+    });
   });
 }

@@ -61,7 +61,9 @@ contract GhostWireRegistry {
     uint256 public splitTransferCount;
     mapping(uint256 => AttestationRecord) public attestations;
     mapping(address => uint256[]) private _auditorAttestationIds;
-    mapping(bytes32 => bool) public transcriptUsed;
+    // Round-2 HIGH-4 FIX: Scope transcript replay protection per-auditor so an attacker
+    // observing a victim's transcriptHash in mempool can NEVER front-run & burn it!
+    mapping(address => mapping(bytes32 => bool)) public auditorTranscriptUsed;
     mapping(address => uint256) public auditorNonce;
 
     uint256 private _locked = 1;
@@ -193,7 +195,7 @@ contract GhostWireRegistry {
         if (input.nymNodeId == 0) revert InvalidNymNodeId();
         if (input.flowCount < 3) revert InsufficientFlowCoverage();
         if (input.kAnonymity < 2) revert InsufficientKAnonymity();
-        if (input.transcriptHash == bytes32(0) || transcriptUsed[input.transcriptHash]) {
+        if (input.transcriptHash == bytes32(0) || auditorTranscriptUsed[input.auditor][input.transcriptHash]) {
             revert TranscriptAlreadyRecorded();
         }
 
@@ -211,7 +213,7 @@ contract GhostWireRegistry {
             revert InvalidSignature();
         }
 
-        transcriptUsed[input.transcriptHash] = true;
+        auditorTranscriptUsed[input.auditor][input.transcriptHash] = true;
         auditorNonce[input.auditor] = input.nonce + 1;
 
         id = ++attestationCount;

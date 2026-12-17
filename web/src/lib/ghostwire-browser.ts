@@ -1,22 +1,22 @@
 import { getAddress, isHexString, keccak256, solidityPacked } from 'ethers';
 
-export const REGISTRY_ADDRESS = '0xc76F3D088f6De86eC0E565E4e290E134a17173D2';
-export const DEPLOY_TX_HASH = '0x55d928a6537fc3540a730cb2c46caa5f8f83bded8446a1277bfc3487f38ed28b';
-export const ATTESTATION_TX_HASH = '0x7e6c4076d4e397454e2eb6c0fdbcf5a74003ba7dfcd5ae2279b21f7baf60eebb';
-export const SPLIT_TRANSFER_TX_HASH = '0x40653122030f5408051fb54cecd547c5428dcfad48e43647ef8a4db6e30397ee';
+export const REGISTRY_ADDRESS = '0x1286020f74074f3265293cBe86e6d0A6B62f6115';
+export const DEPLOY_TX_HASH = '0x5befdf04ce62543dfa230767d67db7d8c9eaf1b2927e2bb7f041bbf4f59ab9cb';
+export const ATTESTATION_TX_HASH = '0xc18abaf22789b8f67d9fdc88626f9c00c66f84db5c4afa04f272c99873989fd6';
+export const SPLIT_TRANSFER_TX_HASH = '0xf32fced53fa4d1215626603ac9d688723721bc00b6b0ca0b806c92d32d335247';
 export const SOURCIFY_URL = `https://repo.sourcify.dev/97/${REGISTRY_ADDRESS}`;
 export const AUDITOR_ADDRESS = '0xC98302d93a5F851bC31aFC75877432774B9938fF';
 
 export const VERIFIED_CLI_BASELINE = {
-  generatedAt: '2026-12-17T15:17:40Z',
+  generatedAt: '2026-12-17T16:05:29Z',
   runtime: 'Node.js v24.22.3 + @nymproject/mix-fetch@3.1.2 + mix-dns@0.3.7 + mix-websocket@0.3.7',
   clearnetIp: '117.5.x.x (redacted)',
-  mixnetExitIp: '185.100.86.130',
-  nymNodeId: 2918,
-  nymLocation: 'FI',
-  nymEd25519: 'BnNqfKM2KXC85jpf8xdzZtyjLFc7ixFq2S4b2wF3r4Yg',
+  mixnetExitIp: '38.45.82.84',
+  nymNodeId: 3509,
+  nymLocation: 'CZ',
+  nymEd25519: 'CpwzfqW5CUX18SRj3wKcK8dDgTMyEpKW1JPVxBwU4MUT',
   postBootClearnetSockets: 0,
-  tunnelBootMs: 6406,
+  tunnelBootMs: 7406,
   readPoolA: 'https://bsc-testnet-rpc.publicnode.com',
   broadcastPoolB: 'https://bsc-testnet.drpc.org',
   flows: [
@@ -24,49 +24,49 @@ export const VERIFIED_CLI_BASELINE = {
       flowName: 'BSC Testnet Live Block & Challenge',
       chain: 'BSC Testnet (97)',
       rpcMethod: 'eth_blockNumber (2048B)',
-      clearnetMs: 189,
-      mixnetMs: 3498,
-      result: '#149024509',
+      clearnetMs: 233,
+      mixnetMs: 2827,
+      result: '#149030826',
     },
     {
       flowName: 'k=8 Persistent Epoch-Pinned Balance Batch',
       chain: 'BSC Testnet (97)',
       rpcMethod: 'eth_getBalance (8x · 2048B)',
-      clearnetMs: 345,
-      mixnetMs: 1416,
-      result: '0.1602 tBNB (2048B)',
+      clearnetMs: 329,
+      mixnetMs: 1382,
+      result: '0.1416 tBNB (2048B)',
     },
     {
       flowName: 'BSC Mainnet Head Verification',
       chain: 'BSC Mainnet (56)',
       rpcMethod: 'eth_blockNumber (2048B)',
-      clearnetMs: 206,
-      mixnetMs: 7634,
-      result: '#139895719',
+      clearnetMs: 191,
+      mixnetMs: 6333,
+      result: '#139902079',
     },
     {
       flowName: 'opBNB Mainnet L2 Head Verification',
       chain: 'opBNB Mainnet (204)',
       rpcMethod: 'eth_blockNumber (2048B)',
-      clearnetMs: 393,
-      mixnetMs: 9876,
-      result: '#217614798',
+      clearnetMs: 397,
+      mixnetMs: 8063,
+      result: '#217626243',
     },
     {
       flowName: 'DNS-over-Mixnet RPC Resolution (mixDNS)',
       chain: 'BSC Testnet (97)',
       rpcMethod: 'mixDNS (A record)',
       clearnetMs: 7,
-      mixnetMs: 10460,
-      result: '104.20.24.117 / 104.20.46.180',
+      mixnetMs: 11637,
+      result: '172.66.150.162 / 172.66.146.203',
     },
     {
       flowName: 'Live BSC newHeads Stream (MixWebSocket)',
       chain: 'BSC Testnet (97)',
       rpcMethod: 'eth_subscribe("newHeads")',
-      clearnetMs: 214,
-      mixnetMs: 2229,
-      result: '3 blocks (#149024559..#149024561)',
+      clearnetMs: 241,
+      mixnetMs: 2134,
+      result: '3 blocks (#149030903..#149030905)',
     },
   ],
 };
@@ -133,6 +133,7 @@ export class BrowserEgressFirewall {
   private origWebkitRTC?: typeof RTCPeerConnection;
   private origWebTransport?: unknown;
   private origSharedWorker?: unknown;
+  private origWorker?: unknown;
 
   constructor(onLog?: (entry: FirewallLogEntry) => void) {
     this.onLog = onLog;
@@ -191,7 +192,7 @@ export class BrowserEgressFirewall {
       return { allowed: true, action: 'ALLOWED_SAME_ORIGIN', reason: 'Strict exact same-origin app route/asset' };
     }
 
-    const host = u.hostname.toLowerCase();
+    const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
     const proto = u.protocol.toLowerCase();
     const port = u.port;
 
@@ -244,7 +245,7 @@ export class BrowserEgressFirewall {
       const v = self.evaluate('xhr', target);
       self.emit('xhr', target, v.action, v.reason);
       if (!v.allowed) throw new Error(`[GhostWire Firewall] ${v.reason}`);
-      return self.origXhrOpen!.call(this, method, url, async ?? true, user ?? null, pass ?? null);
+      return self.origXhrOpen!.call(this, method, target, async ?? true, user ?? null, pass ?? null);
     } as typeof XMLHttpRequest.prototype.open;
 
     this.origWS = window.WebSocket;
@@ -254,7 +255,7 @@ export class BrowserEgressFirewall {
       const v = self.evaluate('websocket', target);
       self.emit('websocket', target, v.action, v.reason);
       if (!v.allowed) throw new Error(`[GhostWire Firewall] ${v.reason}`);
-      return protocols !== undefined ? new OrigWS(url, protocols) : new OrigWS(url);
+      return protocols !== undefined ? new OrigWS(target, protocols) : new OrigWS(target);
     } as unknown as typeof WebSocket;
     GuardedWS.prototype = OrigWS.prototype;
     Object.assign(GuardedWS, { CONNECTING: OrigWS.CONNECTING, OPEN: OrigWS.OPEN, CLOSING: OrigWS.CLOSING, CLOSED: OrigWS.CLOSED });
@@ -267,7 +268,7 @@ export class BrowserEgressFirewall {
         const v = self.evaluate('sendBeacon', target);
         self.emit('sendBeacon', target, v.action, v.reason);
         if (!v.allowed) throw new Error(`[GhostWire Firewall] ${v.reason}`);
-        return self.origBeacon!(url, data);
+        return self.origBeacon!(target, data);
       };
     }
 
@@ -279,7 +280,7 @@ export class BrowserEgressFirewall {
         const v = self.evaluate('eventSource', target);
         self.emit('eventSource', target, v.action, v.reason);
         if (!v.allowed) throw new Error(`[GhostWire Firewall] ${v.reason}`);
-        return new OrigES(url, init);
+        return new OrigES(target, init);
       } as unknown as typeof EventSource;
       GuardedES.prototype = OrigES.prototype;
       win.EventSource = GuardedES;
@@ -312,11 +313,25 @@ export class BrowserEgressFirewall {
 
     if (typeof win.SharedWorker !== 'undefined') {
       this.origSharedWorker = win.SharedWorker;
-      win.SharedWorker = function (url: string | URL) {
+      const OrigSW = this.origSharedWorker as new (url: string, opts?: unknown) => unknown;
+      win.SharedWorker = function (url: string | URL, opts?: unknown) {
         const target = typeof url === 'string' ? url : url.toString();
         const v = self.evaluate('worker', target);
         self.emit('worker', target, v.action, v.reason);
-        throw new Error(`[GhostWire Firewall] ${v.reason}`);
+        if (!v.allowed) throw new Error(`[GhostWire Firewall] ${v.reason}`);
+        return new OrigSW(target, opts);
+      };
+    }
+
+    if (typeof win.Worker !== 'undefined') {
+      this.origWorker = win.Worker;
+      const OrigW = this.origWorker as new (url: string, opts?: unknown) => unknown;
+      win.Worker = function (url: string | URL, opts?: unknown) {
+        const target = typeof url === 'string' ? url : url.toString();
+        const v = self.evaluate('worker', target);
+        self.emit('worker', target, v.action, v.reason);
+        if (!v.allowed) throw new Error(`[GhostWire Firewall] ${v.reason}`);
+        return new OrigW(target, opts);
       };
     }
 
@@ -335,6 +350,7 @@ export class BrowserEgressFirewall {
     if (this.origWebkitRTC) win.webkitRTCPeerConnection = this.origWebkitRTC;
     if (this.origWebTransport) win.WebTransport = this.origWebTransport;
     if (this.origSharedWorker) win.SharedWorker = this.origSharedWorker;
+    if (this.origWorker) win.Worker = this.origWorker;
     this.active = false;
   }
 
@@ -412,11 +428,23 @@ export class BrowserEgressFirewall {
       out.push({ vector: 'websocket', attackName: 'Plaintext ws:// TLS Downgrade (:9001)', target: 'ws://185.100.86.112:9001/', blocked: true, detail: (e as Error).message });
     }
 
-    // 9. Red-Team v2.0: WebTransport HTTP/3 QUIC clearnet bypass
+    // 9. Red-Team v2.1: WebTransport HTTP/3 QUIC clearnet bypass (uses live constructor when present + emits telemetry!)
     {
       const target = 'https://quic-tracker.clearnet.invalid/';
-      const v = this.evaluate('webtransport', target);
-      out.push({ vector: 'webtransport', attackName: 'WebTransport HTTP/3 QUIC Bypass', target, blocked: !v.allowed, detail: v.reason });
+      const WT = (window as unknown as Record<string, unknown>).WebTransport as (new (u: string) => { close?: () => void }) | undefined;
+      if (typeof WT === 'function') {
+        try {
+          const wt = new WT(target);
+          wt.close?.();
+          out.push({ vector: 'webtransport', attackName: 'WebTransport HTTP/3 QUIC Bypass', target, blocked: false, detail: 'LEAKED — WebTransport created!' });
+        } catch (e) {
+          out.push({ vector: 'webtransport', attackName: 'WebTransport HTTP/3 QUIC Bypass', target, blocked: true, detail: (e as Error).message });
+        }
+      } else {
+        const v = this.evaluate('webtransport', target);
+        this.emit('webtransport', target, v.action, v.reason);
+        out.push({ vector: 'webtransport', attackName: 'WebTransport HTTP/3 QUIC Bypass', target, blocked: !v.allowed, detail: v.reason });
+      }
     }
 
     return out;
@@ -474,10 +502,17 @@ export function samplePoissonDelayBrowser(meanMs = 350, maxMs = 1200): number {
   return Math.min(maxMs, Math.max(120, Math.round(-Math.log(u) * meanMs)));
 }
 
-export function buildEpochPinnedRingBrowser(targetAddress: string, saltHex: string, epochId: string, k: number) {
+export function buildEpochPinnedRingBrowser(
+  targetAddress: string,
+  saltHex: string,
+  epochId: string,
+  k: number,
+  candidatePool?: readonly string[]
+) {
   if (!isHexString(saltHex, 32)) throw new Error('Salt must be 32 bytes');
   const target = getAddress(targetAddress.toLowerCase());
-  const pool = CANONICAL_BSC_DECOY_POOL.map((a) => getAddress(a.toLowerCase())).filter(
+  const sourcePool = candidatePool && candidatePool.length >= k ? candidatePool : CANONICAL_BSC_DECOY_POOL;
+  const pool = Array.from(new Set(sourcePool.map((a) => getAddress(a.toLowerCase())))).filter(
     (a) => a.toLowerCase() !== target.toLowerCase()
   );
   const clampedK = Math.max(2, Math.min(16, k, pool.length + 1));

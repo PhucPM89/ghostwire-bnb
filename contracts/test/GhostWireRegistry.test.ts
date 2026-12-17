@@ -228,4 +228,22 @@ describe('GhostWireRegistry v2.0 — Red-Team Hardened Adversarial Security & EI
     expect(byAuditor[0].auditor).to.equal(auditor.address);
     expect(byAuditor[0].transcriptHash).to.equal(auditorInput.transcriptHash);
   });
+
+  it('13. [Round-2 HIGH-4 KILLED] Cross-auditor transcriptHash mempool front-run CANNOT DoS victim attestation', async () => {
+    const { registry, domain, auditor, attacker } = await deployFixture();
+    const sharedTag = 'victim-transcript-001';
+    const victimInput = await buildValidAttestation(registry, auditor.address, sharedTag, auditor.address);
+    const victimSig = await auditor.signTypedData(domain, ATTESTATION_TYPES, victimInput);
+
+    // Attacker sees victimInput.transcriptHash in mempool and submits own attestation with SAME transcriptHash first!
+    const atkInput = await buildValidAttestation(registry, attacker.address, sharedTag, attacker.address);
+    const atkSig = await attacker.signTypedData(domain, ATTESTATION_TYPES, atkInput);
+    await registry.connect(attacker).recordRoutingAttestation(atkInput, atkSig);
+
+    // Victim's legitimate attestation MUST STILL SUCCEED!
+    await expect(registry.connect(auditor).recordRoutingAttestation(victimInput, victimSig)).to.emit(
+      registry,
+      'RoutingAttested'
+    );
+  });
 });

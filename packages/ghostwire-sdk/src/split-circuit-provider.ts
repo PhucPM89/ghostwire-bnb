@@ -89,7 +89,15 @@ export function createMixnetEthersProvider(
         // leave non-JSON body untouched
       }
     }
-    return mixGetUrl(r, signal);
+    const resp = await mixGetUrl(r, signal);
+    // Round-2 HIGH-2 FIX: Block HTTP 3xx redirects so ethers.FetchRequest.#send()
+    // can NEVER construct a fallback clearnet FetchRequest via defaultGetUrlFunc!
+    if (resp.statusCode >= 300 && resp.statusCode < 400) {
+      throw new Error(
+        `[GhostWire Fail-Closed] Blocked HTTP ${resp.statusCode} redirect from ${r.url} (prevents ethers clearnet fallback)`
+      );
+    }
+    return resp;
   };
   return new JsonRpcProvider(req, chainId, { staticNetwork: true });
 }
@@ -115,6 +123,7 @@ export class GhostWireBnbClient {
   private readProvider: JsonRpcProvider;
   private broadcastProvider: JsonRpcProvider;
   private tunnelReady = false;
+  private liveDecoyEoaPool: string[] | null = null;
 
   constructor(opts: GhostWireProviderOptions) {
     this.network = BNB_NETWORKS[opts.chain];
@@ -178,14 +187,56 @@ export class GhostWireBnbClient {
   }
 
   /**
+   * Round-2 CRIT-3 FIX: Harvests live active `tx.from` EOAs directly from recent BNB Chain blocks
+   * over the 5-hop Nym Mixnet so hostile RPCs CANNOT subtract a static open-source decoy pool!
+   */
+  public async harvestActiveEoasOverMixnet(minCount = 24): Promise<string[]> {
+    if (this.liveDecoyEoaPool && this.liveDecoyEoaPool.length >= minCount) {
+      return this.liveDecoyEoaPool;
+    }
+    const harvested = new Set<string>();
+    for (const endpoint of this.network.readRpcPool) {
+      try {
+        const body = padJsonRpcPayload(
+          { jsonrpc: '2.0', id: 99, method: 'eth_getBlockByNumber', params: ['latest', true] },
+          2048
+        );
+        const res = await mixFetch(endpoint, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body,
+          signal: AbortSignal.timeout(this.rpcTimeoutMs),
+        });
+        if (!res.ok) continue;
+        const json = (await res.json()) as { result?: { transactions?: Array<{ from?: string }> } };
+        for (const tx of json.result?.transactions ?? []) {
+          if (tx.from && /^0x[0-9a-fA-F]{40}$/.test(tx.from)) {
+            harvested.add(tx.from);
+          }
+          if (harvested.size >= 48) break;
+        }
+        if (harvested.size >= minCount) break;
+      } catch {
+        // try next Read Pool A endpoint
+      }
+    }
+    if (harvested.size >= 16) {
+      this.liveDecoyEoaPool = Array.from(harvested);
+    }
+    return this.liveDecoyEoaPool ?? [];
+  }
+
+  /**
    * Executes a single padded JSON-RPC batch over Nym Mixnet containing the user's real address
-   * hidden inside an Epoch-Pinned k-Anonymous Decoy Ring (Read RPC Pool A).
+   * hidden inside an Epoch-Pinned k-Anonymous Live-EOA Decoy Ring (Read RPC Pool A with failover).
    */
   public async getKAnonymousBalance(address: string): Promise<KAnonBalanceResult> {
+    const livePool = await this.harvestActiveEoasOverMixnet().catch(() => []);
     const ring = buildEpochPinnedDecoyRing(address, {
       k: this.kAnonymity,
       localSaltHex: this.localSaltHex,
       epochId: this.epochId,
+      candidatePool: livePool.length >= this.kAnonymity ? livePool : undefined,
     });
 
     const batchPayload = ring.shuffledAddresses.map((addr, idx) => ({
@@ -196,45 +247,52 @@ export class GhostWireBnbClient {
     }));
 
     const paddedBody = padJsonRpcPayload(batchPayload, 2048);
-    const endpoint = this.network.readRpcPool[0];
-    const t0 = performance.now();
-
-    const res = await mixFetch(endpoint, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: paddedBody,
-      signal: AbortSignal.timeout(this.rpcTimeoutMs),
-    });
-
-    if (!res.ok) {
-      throw new Error(`Mixnet k-Anon RPC HTTP ${res.status}`);
+    let lastErr: unknown;
+    for (const endpoint of this.network.readRpcPool) {
+      const t0 = performance.now();
+      try {
+        const res = await mixFetch(endpoint, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: paddedBody,
+          signal: AbortSignal.timeout(this.rpcTimeoutMs),
+        });
+        if (!res.ok) {
+          lastErr = new Error(`Mixnet k-Anon RPC HTTP ${res.status}`);
+          continue;
+        }
+        const responses = (await res.json()) as Array<{ id: number; result?: string; error?: { message: string } }>;
+        const targetResponse = responses.find((r) => r.id === ring.targetIndex + 1);
+        if (!targetResponse || targetResponse.error || !targetResponse.result) {
+          lastErr = new Error(`k-Anon RPC response missing target slot: ${targetResponse?.error?.message ?? 'empty'}`);
+          continue;
+        }
+        return {
+          address,
+          balanceWei: BigInt(targetResponse.result),
+          ring,
+          rpcEndpointUsed: endpoint,
+          totalMixnetMs: Math.round(performance.now() - t0),
+          paddedPayloadBytes: new TextEncoder().encode(paddedBody).byteLength,
+        };
+      } catch (err) {
+        lastErr = err;
+      }
     }
-
-    const responses = (await res.json()) as Array<{ id: number; result?: string; error?: { message: string } }>;
-    const targetResponse = responses.find((r) => r.id === ring.targetIndex + 1);
-    if (!targetResponse || targetResponse.error || !targetResponse.result) {
-      throw new Error(`k-Anon RPC response missing target slot: ${targetResponse?.error?.message ?? 'empty'}`);
-    }
-
-    return {
-      address,
-      balanceWei: BigInt(targetResponse.result),
-      ring,
-      rpcEndpointUsed: endpoint,
-      totalMixnetMs: Math.round(performance.now() - t0),
-      paddedPayloadBytes: new TextEncoder().encode(paddedBody).byteLength,
-    };
+    throw new Error(`Mixnet k-Anon balance failed across Read Pool A: ${String(lastErr)}`);
   }
 
   /**
-   * Red-Team v2.0: Fetches `eth_getTransactionCount` hidden inside the same Epoch-Pinned
-   * k-Anonymous Decoy Ring + 2048B constant envelope so Pool A never sees a naked single-address nonce read.
+   * Red-Team v2.1: Fetches `eth_getTransactionCount` hidden inside the same Epoch-Pinned
+   * Live-EOA k-Anonymous Decoy Ring + 2048B constant envelope with Read Pool A failover.
    */
   public async getKAnonymousNonce(address: string, blockTag: 'pending' | 'latest' = 'pending'): Promise<number> {
+    const livePool = await this.harvestActiveEoasOverMixnet().catch(() => []);
     const ring = buildEpochPinnedDecoyRing(address, {
       k: this.kAnonymity,
       localSaltHex: this.localSaltHex,
       epochId: this.epochId,
+      candidatePool: livePool.length >= this.kAnonymity ? livePool : undefined,
     });
 
     const batchPayload = ring.shuffledAddresses.map((addr, idx) => ({
@@ -245,22 +303,31 @@ export class GhostWireBnbClient {
     }));
 
     const paddedBody = padJsonRpcPayload(batchPayload, 2048);
-    const endpoint = this.network.readRpcPool[0];
-    const res = await mixFetch(endpoint, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: paddedBody,
-      signal: AbortSignal.timeout(this.rpcTimeoutMs),
-    });
-    if (!res.ok) {
-      throw new Error(`Mixnet k-Anon nonce RPC HTTP ${res.status}`);
+    let lastErr: unknown;
+    for (const endpoint of this.network.readRpcPool) {
+      try {
+        const res = await mixFetch(endpoint, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: paddedBody,
+          signal: AbortSignal.timeout(this.rpcTimeoutMs),
+        });
+        if (!res.ok) {
+          lastErr = new Error(`Mixnet k-Anon nonce RPC HTTP ${res.status}`);
+          continue;
+        }
+        const responses = (await res.json()) as Array<{ id: number; result?: string; error?: { message: string } }>;
+        const targetResponse = responses.find((r) => r.id === ring.targetIndex + 1);
+        if (!targetResponse || targetResponse.error || !targetResponse.result) {
+          lastErr = new Error(`k-Anon nonce response missing target slot: ${targetResponse?.error?.message ?? 'empty'}`);
+          continue;
+        }
+        return Number(BigInt(targetResponse.result));
+      } catch (err) {
+        lastErr = err;
+      }
     }
-    const responses = (await res.json()) as Array<{ id: number; result?: string; error?: { message: string } }>;
-    const targetResponse = responses.find((r) => r.id === ring.targetIndex + 1);
-    if (!targetResponse || targetResponse.error || !targetResponse.result) {
-      throw new Error(`k-Anon nonce response missing target slot: ${targetResponse?.error?.message ?? 'empty'}`);
-    }
-    return Number(BigInt(targetResponse.result));
+    throw new Error(`Mixnet k-Anon nonce failed across Read Pool A: ${String(lastErr)}`);
   }
 
   /**

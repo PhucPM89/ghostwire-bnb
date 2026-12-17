@@ -2,11 +2,11 @@
   "network": "bscTestnet",
   "chainId": 97,
   "deployer": "0xC98302d93a5F851bC31aFC75877432774B9938fF",
-  "deployedAt": "2026-12-17T15:13:44.884Z",
+  "deployedAt": "2026-12-17T16:01:53.878Z",
   "contracts": {
     "GhostWireRegistry": {
-      "address": "0xc76F3D088f6De86eC0E565E4e290E134a17173D2",
-      "deployTxHash": "0x55d928a6537fc3540a730cb2c46caa5f8f83bded8446a1277bfc3487f38ed28b"
+      "address": "0x1286020f74074f3265293cBe86e6d0A6B62f6115",
+      "deployTxHash": "0x5befdf04ce62543dfa230767d67db7d8c9eaf1b2927e2bb7f041bbf4f59ab9cb"
     }
   }
 }

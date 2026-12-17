@@ -1,10 +1,10 @@
-# GhostWire v2.0 — Red-Team Hardened Tri-Transport Smolmix (`mixFetch` + `mixDNS` + `MixWebSocket`), Zero-RPC CSP & k-Anonymous Split-Circuit Nym Mixnet Engine for BNB Chain
+# GhostWire v2.1 — Red-Team Hardened Tri-Transport Smolmix (`mixFetch` + `mixDNS` + `MixWebSocket`), Zero-RPC CSP & k-Anonymous Split-Circuit Nym Mixnet Engine for BNB Chain
 
 Built for **BNB Chain Privacy Hackathon — Track: Nym (Network Privacy for Wallets, Apps and Agents, `$10,000 USD`)**.
 
 > **Live App:** https://ghostwire-bnb.vercel.app
 > **Full 4-Part Nym Routing Report (Real Measured Live Data):** [`ROUTING_REPORT.md`](./ROUTING_REPORT.md)
-> **BSC Testnet Contract (`GhostWireRegistry v2.0`, Sourcify Exact-Match):** [`0xc76F3D088f6De86eC0E565E4e290E134a17173D2`](https://testnet.bscscan.com/address/0xc76F3D088f6De86eC0E565E4e290E134a17173D2) ([Sourcify Exact-Match](https://repo.sourcify.dev/97/0xc76F3D088f6De86eC0E565E4e290E134a17173D2))
+> **BSC Testnet Contract (`GhostWireRegistry v2.1`, Sourcify Exact-Match):** [`0x1286020f74074f3265293cBe86e6d0A6B62f6115`](https://testnet.bscscan.com/address/0x1286020f74074f3265293cBe86e6d0A6B62f6115) ([Sourcify Exact-Match](https://repo.sourcify.dev/97/0x1286020f74074f3265293cBe86e6d0A6B62f6115))
 
 ---
 
@@ -19,7 +19,7 @@ Wrapping a BSC JSON-RPC URL in `mixFetch()` hides your IP from a single RPC endp
 3. **HTTP-Only `mixFetch` Blind Spots (ISP DNS Leakage & Blocked Real-Time Subscriptions):** HTTP-only RPC proxies still leak DNS queries to the user's ISP/router and cannot stream real-time BSC `eth_subscribe("newHeads")` over the mixnet.
    - **GhostWire Solution:** **Full Tri-Transport Smolmix Stack** (`@nymproject/mix-fetch@3.1.2` + `@nymproject/mix-dns@0.3.7` + `@nymproject/mix-websocket@0.3.7`) sharing ONE Zero-RPC CSP browser worker — resolving BSC RPC hostnames over Nym (`mixDNS`), streaming live BSC `newHeads` blocks over 5-hop Sphinx (`MixWebSocket`), while clearnet `new WebSocket('wss://bsc-testnet-rpc.publicnode.com')` is **HARD-BLOCKED**!
 4. **Unverifiable "Trust-Me-Bro" Routing Screenshots & Front-Runnable Attestations:** Self-reported IP screenshots prove nothing, and raw unsalted IPv4 hashes are reversible in `$2^{32}$` brute force.
-   - **GhostWire Solution:** **3-Service Unowned Multi-Echo Consensus** cross-matched live against `declared_role.exit_ipr === true` nodes in `validator.nymtech.net` (`Node #2918`, `FI`), committed with **32-byte per-session CSPRNG salted IP hashes**, anchored to a fresh BSC `blockhash` (`<= 256` blocks), bound to `expectedSubmitter` (anti-front-run) + indexed `getAttestationsByAuditor()` (anti-eviction griefing) in **EIP-712 v2 `GhostWireRegistry.sol`**!
+   - **GhostWire Solution:** **3-Service Unowned Multi-Echo Consensus** cross-matched live against `declared_role.exit_ipr === true` nodes in `validator.nymtech.net` (`Node #3509`, `CZ`), committed with **32-byte per-session CSPRNG salted IP hashes**, anchored to a fresh BSC `blockhash` (`<= 256` blocks), bound to `expectedSubmitter` + per-auditor replay mapping (`auditorTranscriptUsed[auditor][transcriptHash]`) + indexed `getAttestationsByAuditor()` (anti-eviction griefing) in **EIP-712 v2 `GhostWireRegistry.sol`**!
 
 ---
 
@@ -27,22 +27,22 @@ Wrapping a BSC JSON-RPC URL in `mixFetch()` hides your IP from a single RPC endp
 
 | Artifact | Live Proof / Hash |
 |---|---|
-| **Clearnet IP vs Nym 5-Hop Exit IP (3/3 Echoes)** | `117.5.x.x (redacted)` → **`185.100.86.130`** (**Verified Nym Exit IPR Node `#2918` (`FI`)**) |
+| **Clearnet IP vs Nym 5-Hop Exit IP (3/3 Echoes)** | `117.5.x.x (redacted)` → **`38.45.82.84`** (**Verified Nym Exit IPR Node `#3509` (`CZ`, `mlada.onchainaustria.at`)**) |
 | **Post-Bootstrap Unauthorized Clearnet Sockets** | **`0`** (verified via Node.js `diagnostics_channel` `net.client.socket` while 9-Vector Firewall stayed ARMED) |
-| **`GhostWireRegistry v2.0` (Sourcify Exact-Match)** | [`0xc76F3D088f6De86eC0E565E4e290E134a17173D2`](https://testnet.bscscan.com/address/0xc76F3D088f6De86eC0E565E4e290E134a17173D2) |
-| **EIP-712 v2 Routing Attestation TX (Broadcast via Nym → Pool B)** | [`0x7e6c4076d4e397454e2eb6c0fdbcf5a74003ba7dfcd5ae2279b21f7baf60eebb`](https://testnet.bscscan.com/tx/0x7e6c4076d4e397454e2eb6c0fdbcf5a74003ba7dfcd5ae2279b21f7baf60eebb) (`status: 1`, block `#149024590`) |
-| **Split-Circuit Private BNB Transfer TX (Broadcast via Nym → Pool B)** | [`0x40653122030f5408051fb54cecd547c5428dcfad48e43647ef8a4db6e30397ee`](https://testnet.bscscan.com/tx/0x40653122030f5408051fb54cecd547c5428dcfad48e43647ef8a4db6e30397ee) (`status: 1`, `1967 ms`) |
-| **Red-Team v2.0 Security Hardening** | **12/12 Hardhat + 4/4 SDK tests PASS** (Synchronous 9-Vector Firewall, Local RAM Exit Match, Pure-EOA Decoys, Strictly Disjoint Pools, `expectedSubmitter` Anti-Front-Run, `getAttestationsByAuditor` Anti-Griefing, 32-byte Salted IP Commitments, 2048B UTF-8 Padding) |
+| **`GhostWireRegistry v2.1` (Sourcify Exact-Match)** | [`0x1286020f74074f3265293cBe86e6d0A6B62f6115`](https://testnet.bscscan.com/address/0x1286020f74074f3265293cBe86e6d0A6B62f6115) |
+| **EIP-712 v2 Routing Attestation TX (Broadcast via Nym → Pool B)** | [`0xc18abaf22789b8f67d9fdc88626f9c00c66f84db5c4afa04f272c99873989fd6`](https://testnet.bscscan.com/tx/0xc18abaf22789b8f67d9fdc88626f9c00c66f84db5c4afa04f272c99873989fd6) (`status: 1`, block `#149030940`) |
+| **Split-Circuit Private BNB Transfer TX (Broadcast via Nym → Pool B)** | [`0xf32fced53fa4d1215626603ac9d688723721bc00b6b0ca0b806c92d32d335247`](https://testnet.bscscan.com/tx/0xf32fced53fa4d1215626603ac9d688723721bc00b6b0ca0b806c92d32d335247) (`status: 1`, `1853 ms`) |
+| **Red-Team v2.1 Security Hardening** | **13/13 Hardhat + 4/4 SDK tests PASS** (Synchronous 9-Vector Firewall + `Worker`/`SharedWorker` + `frame-src none`, Local RAM Exit Match, Live Active-EOA Decoy Harvesting, HTTP 3xx Redirect Block, Strictly Disjoint Pools, Per-Auditor Replay Protection, `expectedSubmitter` Anti-Front-Run, `getAttestationsByAuditor`, 32-byte Salted IP Commitments, 2048B UTF-8 Padding) |
 
 ---
 
 ## Quick Start & Independent Zero-Key Judge Verification
 
 ```bash
-# 1. Run SDK 7-vector firewall & k-anonymous intersection tests
+# 1. Run SDK 9-vector firewall & k-anonymous intersection tests
 npm run test:sdk
 
-# 2. Run 10/10 adversarial Hardhat tests for GhostWireRegistry v1.1
+# 2. Run 13/13 adversarial Hardhat tests for GhostWireRegistry v2.1
 npm run test:contracts
 
 # 3. Independently verify live 5-hop Nym Sphinx Mixnet routing + 0 clearnet sockets (ZERO private key needed!)
@@ -58,7 +58,7 @@ import { createGhostWireProvider } from '@ghostwire/bnb-nym-sdk';
 const gw = createGhostWireProvider({ chain: 'bsc-testnet', kAnonymity: 8 });
 await gw.connectMixnet(); // Boots 5-hop Nym Sphinx Mixnet (smolmix-wasm)
 
-// k=8 Epoch-Pinned Anonymous Balance Read (256B padded -> Read Pool A)
+// k=8 Epoch-Pinned Anonymous Balance Read (2048B constant envelope -> Read Pool A)
 const { balanceWei, ring } = await gw.getKAnonymousBalance('0x...');
 
 // Air-gapped offline signing + Poisson jitter -> Disjoint Broadcast Pool B
