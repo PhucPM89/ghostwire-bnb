@@ -1,7 +1,7 @@
 # GhostWire — Nym Mixnet Routing Report (BNB Chain Privacy Hackathon)
 
-- **Generated:** 2026-12-16T22:14:50.950Z
-- **SDK:** `@ghostwire/bnb-nym-sdk` v1.1.0 (`@nymproject/mix-fetch@3.1.2`)
+- **Generated:** 2026-12-17T08:20:31.914Z
+- **SDK:** `@ghostwire/bnb-nym-sdk` v1.2.0 (`@nymproject/mix-fetch@3.1.2`)
 - **Runtime:** Node.js v24.22.3 + @nymproject/mix-fetch@3.1.2
 
 ---
@@ -23,12 +23,12 @@
 
 | Metric | Clearnet Baseline | Over Nym 5-Hop Sphinx Mixnet |
 |---|---|---|
-| **Observed Source IP** | `117.5.146.238` | `193.70.87.192` |
+| **Observed Source IP** | `117.5.146.240` | `89.145.161.207` |
 | **IP Changed?** | — | **YES (VERIFIED)** |
 | **Multi-Echo Consensus** | 3/3 public echoes | 3/3 public echoes |
-| **Live `validator.nymtech.net` Match** | Not a Nym exit node | **VERIFIED — Node #2836 (FR)** |
-| **Nym Exit Ed25519 Key** | — | `FEhajMjkg12Jn1cxPFxsa5eCqVXEW9ig6Gsg3Hs8ExTp` |
-| **Nym Exit IPR Address** | — | `88duXMDmV5QSmcx8S2ioVxy4Abchnxtg33GcoabqhPkz.EmCkGRHkpkC3nrt4vemdepkivb7DmFpcS4uLUigotEMC@FEhajMjkg12Jn1cxPFxsa5eCqVXEW9ig6Gsg3Hs8ExTp` |
+| **Live `validator.nymtech.net` Match** | Not a Nym exit node | **VERIFIED — Node #2059 (mainnet-gateway1.nymte.ch, DE)** |
+| **Nym Exit Ed25519 Key** | — | `Fo4f4SQLdoyoGkFae5TpVhRVoXCF8UiypLVGtGjujVPf` |
+| **Nym Exit IPR Address** | — | `FKeited2vFnssG2nZZinSvuxZNspuRmDE2U1cYfSjUbg.Cwg4XX6oaCpxqCGJKSnSkDfCav384TTAKsqZb9ujaKMG@Fo4f4SQLdoyoGkFae5TpVhRVoXCF8UiypLVGtGjujVPf` |
 
 ---
 
@@ -47,16 +47,16 @@
 
 | Flow | Network | RPC Method | Clearnet Latency | Nym Mixnet Latency | Overhead | Verified Live Result |
 |---|---|---|---:|---:|---:|---|
-| BSC Testnet Live Block & Challenge | BSC Testnet (97) | `eth_blockNumber` | 149 ms | 8092 ms | +7943 ms (54.3x) | `#148888792` |
-| k=8 Epoch-Pinned Anonymous Balance Batch | BSC Testnet (97) | `eth_getBalance (8x padded 256B)` | 161 ms | 1376 ms | +1215 ms (8.6x) | `0.0788 tBNB (1024B)` |
-| BSC Mainnet Head Verification | BSC Mainnet (56) | `eth_blockNumber` | 142 ms | 8182 ms | +8040 ms (57.6x) | `#139759426` |
-| opBNB Mainnet L2 Head Verification | opBNB Mainnet (204) | `eth_blockNumber` | 415 ms | 7565 ms | +7150 ms (18.2x) | `#217369364` |
+| BSC Testnet Live Block & Challenge | BSC Testnet (97) | `eth_blockNumber (1536B)` | 159 ms | 13446 ms | +13287 ms (84.6x) | `#148969361` |
+| k=8 Epoch-Pinned Anonymous Balance Batch | BSC Testnet (97) | `eth_getBalance (8x · 1536B)` | 260 ms | 1439 ms | +1179 ms (5.5x) | `0.0788 tBNB (1536B)` |
+| BSC Mainnet Head Verification | BSC Mainnet (56) | `eth_blockNumber (1536B)` | 186 ms | 6446 ms | +6260 ms (34.7x) | `#139840166` |
+| opBNB Mainnet L2 Head Verification | opBNB Mainnet (204) | `eth_blockNumber (1536B)` | 407 ms | 9880 ms | +9473 ms (24.3x) | `#217514742` |
 
 ---
 
 ## 5. On-Chain BSC Testnet Cryptographic Routing Attestation
 
 - **Registry Contract (BSC Testnet 97):** `0xF1EDf8400391f5D3B6164d020F33BF02e4350f41`
-- **Challenge Anchor:** Block `#148888830` (`0x4a9c52ed74436016b9954c21e34277e720b6453d590048b896722503759dbaf0`)
-- **Attestation TX Hash (Broadcast over Nym Mixnet):** `0x22cae52c04ea518c93b790ce6413033db19897f01521fe75ff7f385297f8b12e`
-- **Canonical Transcript Hash:** `0xa8d85755298449b0e7ddfbcdd46fa8c8c2c1617e308baa148ddf7fb912f11644`
+- **Challenge Anchor:** Block `#148969401` (`0xd50332c5f7f551513fb700c855ef05f3da1ecee1c313c6ed29aa4f3d7c1b06e0`)
+- **Attestation TX Hash (Broadcast over Nym Mixnet):** `0x5e528c97e25c9b1d3f68f84ad40ded27b35d6d9f61ac89ed777dcee1642dd791`
+- **Canonical Transcript Hash:** `0x52b4a12d7e281760eae0e8e45c01bd538238b483fe8766d44c51f67a7af76a64`

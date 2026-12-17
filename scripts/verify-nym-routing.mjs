@@ -7,11 +7,11 @@ import {
   BNB_NETWORKS,
   createGhostWireProvider,
   queryMultiEcho,
-  verifyIpAgainstNymDirectory,
   simulateIntersectionAttack,
   renderRoutingReportMarkdown,
   GHOSTWIRE_EIP712_TYPES,
   GhostWireEgressFirewall,
+  padJsonRpcPayload,
   mixFetch,
   disconnectMixTunnel,
 } from '../packages/ghostwire-sdk/dist/index.js';
@@ -28,16 +28,17 @@ const REGISTRY_ABI = [
   'function sendPrivateSplitTransfer(address payable recipient, bytes32 sessionTag) external payable returns (uint256)',
 ];
 
-async function rpcPost(fetchFn, url, payload) {
+async function rpcPost(fetchFn, url, payload, constantEnvelopeBytes = 0) {
+  const body = constantEnvelopeBytes > 0 ? padJsonRpcPayload(payload, constantEnvelopeBytes) : JSON.stringify(payload);
   const t0 = performance.now();
   const res = await fetchFn(url, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(payload),
+    body,
     signal: AbortSignal.timeout(45_000),
   });
   const json = await res.json();
-  return { json, ms: Math.round(performance.now() - t0) };
+  return { json, ms: Math.round(performance.now() - t0), bytes: body.length };
 }
 
 async function main() {
@@ -154,20 +155,20 @@ async function main() {
     ed25519Key: nymDirectoryMatch.ed25519Key,
   });
 
-  console.log('\n=== PHASE 4: 4 REAL BNB CHAIN FLOWS OVER 5-HOP NYM MIXNET ===');
+  console.log('\n=== PHASE 4: 4 REAL BNB CHAIN FLOWS OVER 5-HOP NYM MIXNET (1536B CONSTANT ENVELOPE) ===');
   // Flow 1: BSC Testnet block + live GhostWireRegistry challenge
-  const mFlow1 = await rpcPost(mixFetch, bscTestRpc, { jsonrpc: '2.0', id: 11, method: 'eth_blockNumber', params: [] });
+  const mFlow1 = await rpcPost(mixFetch, bscTestRpc, { jsonrpc: '2.0', id: 11, method: 'eth_blockNumber', params: [] }, 1536);
   const bscTestBlock = parseInt(mFlow1.json.result, 16);
 
-  // Flow 2: Epoch-Pinned k=8 Anonymous Decoy Ring Balance Read (256B padded)
+  // Flow 2: Epoch-Pinned k=8 Anonymous Decoy Ring Balance Read (1536B Constant Envelope)
   const kAnonBal = await client.getKAnonymousBalance(auditorTarget);
 
   // Flow 3: BSC Mainnet (Chain 56) live block over Nym Mixnet
-  const mFlow3 = await rpcPost(mixFetch, bscMainRpc, { jsonrpc: '2.0', id: 13, method: 'eth_blockNumber', params: [] });
+  const mFlow3 = await rpcPost(mixFetch, bscMainRpc, { jsonrpc: '2.0', id: 13, method: 'eth_blockNumber', params: [] }, 1536);
   const bscMainBlock = parseInt(mFlow3.json.result, 16);
 
   // Flow 4: opBNB Mainnet (Chain 204) live block over Nym Mixnet
-  const mFlow4 = await rpcPost(mixFetch, opBnbRpc, { jsonrpc: '2.0', id: 14, method: 'eth_blockNumber', params: [] });
+  const mFlow4 = await rpcPost(mixFetch, opBnbRpc, { jsonrpc: '2.0', id: 14, method: 'eth_blockNumber', params: [] }, 1536);
   const opBnbBlock = parseInt(mFlow4.json.result, 16);
 
   const postBootSocketsBeforeTx = sockets.length - socketsAfterBoot;
@@ -286,7 +287,7 @@ async function main() {
       flowId: 'flow-1',
       flowName: 'BSC Testnet Live Block & Challenge',
       chain: 'BSC Testnet (97)',
-      rpcMethod: 'eth_blockNumber',
+      rpcMethod: `eth_blockNumber (${mFlow1.bytes}B)`,
       clearnetMs: cFlow1.ms,
       mixnetMs: mFlow1.ms,
       overheadMs: Math.max(0, mFlow1.ms - cFlow1.ms),
@@ -297,7 +298,7 @@ async function main() {
       flowId: 'flow-2',
       flowName: 'k=8 Epoch-Pinned Anonymous Balance Batch',
       chain: 'BSC Testnet (97)',
-      rpcMethod: 'eth_getBalance (8x padded 256B)',
+      rpcMethod: `eth_getBalance (8x · ${kAnonBal.paddedPayloadBytes}B)`,
       clearnetMs: cFlow2.ms,
       mixnetMs: kAnonBal.totalMixnetMs,
       overheadMs: Math.max(0, kAnonBal.totalMixnetMs - cFlow2.ms),
@@ -308,7 +309,7 @@ async function main() {
       flowId: 'flow-3',
       flowName: 'BSC Mainnet Head Verification',
       chain: 'BSC Mainnet (56)',
-      rpcMethod: 'eth_blockNumber',
+      rpcMethod: `eth_blockNumber (${mFlow3.bytes}B)`,
       clearnetMs: cFlow3.ms,
       mixnetMs: mFlow3.ms,
       overheadMs: Math.max(0, mFlow3.ms - cFlow3.ms),
@@ -319,7 +320,7 @@ async function main() {
       flowId: 'flow-4',
       flowName: 'opBNB Mainnet L2 Head Verification',
       chain: 'opBNB Mainnet (204)',
-      rpcMethod: 'eth_blockNumber',
+      rpcMethod: `eth_blockNumber (${mFlow4.bytes}B)`,
       clearnetMs: cFlow4.ms,
       mixnetMs: mFlow4.ms,
       overheadMs: Math.max(0, mFlow4.ms - cFlow4.ms),
@@ -330,7 +331,7 @@ async function main() {
 
   const report = {
     generatedAtIso: new Date().toISOString(),
-    sdkVersion: '1.1.0',
+    sdkVersion: '1.2.0',
     runtime: `Node.js ${process.version} + @nymproject/mix-fetch@3.1.2`,
     tunnelBootMs: boot.bootMs,
     outboundFlows: [

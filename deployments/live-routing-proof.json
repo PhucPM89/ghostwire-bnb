@@ -1,8 +1,8 @@
 {
-  "generatedAtIso": "2026-12-16T22:14:50.950Z",
-  "sdkVersion": "1.1.0",
+  "generatedAtIso": "2026-12-17T08:20:31.914Z",
+  "sdkVersion": "1.2.0",
   "runtime": "Node.js v24.22.3 + @nymproject/mix-fetch@3.1.2",
-  "tunnelBootMs": 5953,
+  "tunnelBootMs": 8559,
   "outboundFlows": [
     {
       "flowName": "Nym Topology Discovery (Bootstrap)",
@@ -20,9 +20,9 @@
     },
     {
       "flowName": "Multi-Echo Exit IP Audit",
-      "destination": "api.ipify.org / icanhazip.com / cloudflare.com/cdn-cgi/trace",
+      "destination": "api4.ipify.org / ipv4.icanhazip.com / checkip.amazonaws.com",
       "transport": "NYM_MIXNET_5HOP",
-      "purpose": "Independent 3-service exit IP verification",
+      "purpose": "Independent 3-service IPv4 exit IP verification",
       "exceptionJustification": "None (100% over 5-hop Nym Sphinx Mixnet)"
     },
     {
@@ -52,22 +52,22 @@
       {
         "provider": "api4.ipify.org",
         "url": "https://api4.ipify.org?format=json",
-        "ip": "117.5.146.238",
-        "latencyMs": 438,
+        "ip": "117.5.146.240",
+        "latencyMs": 439,
         "ok": true
       },
       {
         "provider": "ipv4.icanhazip.com",
         "url": "https://ipv4.icanhazip.com",
-        "ip": "117.5.146.238",
-        "latencyMs": 141,
+        "ip": "117.5.146.240",
+        "latencyMs": 88,
         "ok": true
       },
       {
         "provider": "checkip.amazonaws.com",
         "url": "https://checkip.amazonaws.com",
-        "ip": "117.5.146.238",
-        "latencyMs": 132,
+        "ip": "117.5.146.240",
+        "latencyMs": 129,
         "ok": true
       }
     ],
@@ -75,43 +75,43 @@
       {
         "provider": "api4.ipify.org",
         "url": "https://api4.ipify.org?format=json",
-        "ip": "193.70.87.192",
-        "latencyMs": 8408,
+        "ip": "89.145.161.207",
+        "latencyMs": 12356,
         "ok": true
       },
       {
         "provider": "ipv4.icanhazip.com",
         "url": "https://ipv4.icanhazip.com",
-        "ip": "193.70.87.192",
-        "latencyMs": 8554,
+        "ip": "89.145.161.207",
+        "latencyMs": 6801,
         "ok": true
       },
       {
         "provider": "checkip.amazonaws.com",
         "url": "https://checkip.amazonaws.com",
-        "ip": "193.70.87.192",
-        "latencyMs": 7803,
+        "ip": "89.145.161.207",
+        "latencyMs": 17305,
         "ok": true
       }
     ],
-    "clearnetIp": "117.5.146.238",
-    "mixnetExitIp": "193.70.87.192",
+    "clearnetIp": "117.5.146.240",
+    "mixnetExitIp": "89.145.161.207",
     "ipChanged": true,
     "multiEchoConsensus": true,
     "nymDirectoryMatch": {
       "matched": true,
-      "nodeId": 2836,
-      "hostname": "",
-      "ed25519Key": "FEhajMjkg12Jn1cxPFxsa5eCqVXEW9ig6Gsg3Hs8ExTp",
-      "location": "FR",
-      "exitIprAddress": "88duXMDmV5QSmcx8S2ioVxy4Abchnxtg33GcoabqhPkz.EmCkGRHkpkC3nrt4vemdepkivb7DmFpcS4uLUigotEMC@FEhajMjkg12Jn1cxPFxsa5eCqVXEW9ig6Gsg3Hs8ExTp",
-      "exitNrAddress": "3JhZhYLbTNDCkcAc9KqbTgr2L7AbXY9GPBoFa5vqJiGt.GpGU63aw9Z542QV4Mh4wfCes1RqNUduBQs2aVJmMCCDE@FEhajMjkg12Jn1cxPFxsa5eCqVXEW9ig6Gsg3Hs8ExTp",
+      "nodeId": 2059,
+      "hostname": "mainnet-gateway1.nymte.ch",
+      "ed25519Key": "Fo4f4SQLdoyoGkFae5TpVhRVoXCF8UiypLVGtGjujVPf",
+      "location": "DE",
+      "exitIprAddress": "FKeited2vFnssG2nZZinSvuxZNspuRmDE2U1cYfSjUbg.Cwg4XX6oaCpxqCGJKSnSkDfCav384TTAKsqZb9ujaKMG@Fo4f4SQLdoyoGkFae5TpVhRVoXCF8UiypLVGtGjujVPf",
+      "exitNrAddress": "5sTq9neU3KdxEmG7WSeGnA96dr7HdTAg8ABPvrFDM3jU.3hQihwgpFvpozPc8SowUjpAPhbxpynjG5DwB8n2VojYu@Fo4f4SQLdoyoGkFae5TpVhRVoXCF8UiypLVGtGjujVPf",
       "buildVersion": "1.46.0",
-      "lastPolled": "2026-12-16 22:07:36.570287946 +00:00:00",
+      "lastPolled": "2026-12-17 08:06:35.425953371 +00:00:00",
       "ipAddresses": [
-        "193.70.87.192"
+        "89.145.161.207"
       ],
-      "directoryTotalNodes": 905
+      "directoryTotalNodes": 904
     }
   },
   "bypassCheck": {
@@ -184,68 +184,68 @@
       "flowId": "flow-1",
       "flowName": "BSC Testnet Live Block & Challenge",
       "chain": "BSC Testnet (97)",
-      "rpcMethod": "eth_blockNumber",
-      "clearnetMs": 149,
-      "mixnetMs": 8092,
-      "overheadMs": 7943,
-      "overheadRatio": 54.31,
-      "verifiedResult": "#148888792"
+      "rpcMethod": "eth_blockNumber (1536B)",
+      "clearnetMs": 159,
+      "mixnetMs": 13446,
+      "overheadMs": 13287,
+      "overheadRatio": 84.57,
+      "verifiedResult": "#148969361"
     },
     {
       "flowId": "flow-2",
       "flowName": "k=8 Epoch-Pinned Anonymous Balance Batch",
       "chain": "BSC Testnet (97)",
-      "rpcMethod": "eth_getBalance (8x padded 256B)",
-      "clearnetMs": 161,
-      "mixnetMs": 1376,
-      "overheadMs": 1215,
-      "overheadRatio": 8.55,
-      "verifiedResult": "0.0788 tBNB (1024B)"
+      "rpcMethod": "eth_getBalance (8x · 1536B)",
+      "clearnetMs": 260,
+      "mixnetMs": 1439,
+      "overheadMs": 1179,
+      "overheadRatio": 5.53,
+      "verifiedResult": "0.0788 tBNB (1536B)"
     },
     {
       "flowId": "flow-3",
       "flowName": "BSC Mainnet Head Verification",
       "chain": "BSC Mainnet (56)",
-      "rpcMethod": "eth_blockNumber",
-      "clearnetMs": 142,
-      "mixnetMs": 8182,
-      "overheadMs": 8040,
-      "overheadRatio": 57.62,
-      "verifiedResult": "#139759426"
+      "rpcMethod": "eth_blockNumber (1536B)",
+      "clearnetMs": 186,
+      "mixnetMs": 6446,
+      "overheadMs": 6260,
+      "overheadRatio": 34.66,
+      "verifiedResult": "#139840166"
     },
     {
       "flowId": "flow-4",
       "flowName": "opBNB Mainnet L2 Head Verification",
       "chain": "opBNB Mainnet (204)",
-      "rpcMethod": "eth_blockNumber",
-      "clearnetMs": 415,
-      "mixnetMs": 7565,
-      "overheadMs": 7150,
-      "overheadRatio": 18.23,
-      "verifiedResult": "#217369364"
+      "rpcMethod": "eth_blockNumber (1536B)",
+      "clearnetMs": 407,
+      "mixnetMs": 9880,
+      "overheadMs": 9473,
+      "overheadRatio": 24.28,
+      "verifiedResult": "#217514742"
     }
   ],
   "onChainAttestation": {
     "chainId": 97,
     "registryAddress": "0xF1EDf8400391f5D3B6164d020F33BF02e4350f41",
-    "txHash": "0x22cae52c04ea518c93b790ce6413033db19897f01521fe75ff7f385297f8b12e",
-    "challengeBlockNumber": 148888830,
-    "challengeBlockHash": "0x4a9c52ed74436016b9954c21e34277e720b6453d590048b896722503759dbaf0",
-    "transcriptHash": "0xa8d85755298449b0e7ddfbcdd46fa8c8c2c1617e308baa148ddf7fb912f11644",
+    "txHash": "0x5e528c97e25c9b1d3f68f84ad40ded27b35d6d9f61ac89ed777dcee1642dd791",
+    "challengeBlockNumber": 148969401,
+    "challengeBlockHash": "0xd50332c5f7f551513fb700c855ef05f3da1ecee1c313c6ed29aa4f3d7c1b06e0",
+    "transcriptHash": "0x52b4a12d7e281760eae0e8e45c01bd538238b483fe8766d44c51f67a7af76a64",
     "readEndpoint": "https://bsc-testnet-rpc.publicnode.com",
     "broadcastEndpoint": "https://bsc-testnet.drpc.org",
     "endpointsDisjoint": true,
-    "poissonDelayMs": 116,
-    "broadcastMixnetMs": 7565
+    "poissonDelayMs": 80,
+    "broadcastMixnetMs": 5872
   },
   "splitTransferTx": {
-    "txHash": "0x91cc563fecfe2b629b035fbcf991b4f88ae5eb86aefbacdfa0ffe48c79006d6d",
+    "txHash": "0x6d5a8c8198faf8572c382dfca6f0226501d86af70254be9eabbeaf1bd821f8a5",
     "from": "0xC98302d93a5F851bC31aFC75877432774B9938fF",
     "to": "0xF1EDf8400391f5D3B6164d020F33BF02e4350f41",
     "nonceReadEndpoint": "https://bsc-testnet-rpc.publicnode.com",
     "broadcastEndpoint": "https://bsc-testnet.drpc.org",
     "endpointsDisjoint": true,
-    "poissonDelayMs": 215,
-    "broadcastMixnetMs": 872
+    "poissonDelayMs": 379,
+    "broadcastMixnetMs": 3472
   }
 }
