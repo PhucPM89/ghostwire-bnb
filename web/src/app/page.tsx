@@ -1785,7 +1785,7 @@ export default function GhostWireDashboard() {
             {/* 12-Fix Pre-Deploy & Red-Team Security Audit Table */}
             <div className="rounded-2xl bg-[#0d1220] border border-slate-800 p-5 space-y-3">
               <h2 className="font-semibold text-white text-lg">
-                Security Audit &amp; v2.2 Red-Team Hardening Record (14 Real Fixes · 13/13 Hardhat + 6/6 SDK Tests PASS)
+                Security Audit &amp; v2.3 Red-Team Hardening Record (16 Real Fixes · 13/13 Hardhat + 6/6 SDK Tests PASS)
               </h2>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs border-collapse">
