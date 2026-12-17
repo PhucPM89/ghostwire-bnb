@@ -1024,7 +1024,7 @@ export default function GhostWireDashboard() {
             <div className="rounded-2xl bg-[#0d1220] border border-slate-800 p-5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-semibold text-white">
-                  Part 4: Latency Comparison Across 4 Real BNB Chain Flows (Clearnet vs Nym Mixnet)
+                  Part 4: Latency Comparison Across {activeFlows.length} Real BNB Chain Flows (Clearnet vs Nym Mixnet)
                 </h2>
                 <span className="text-xs mono text-slate-400">
                   Read Pool A ≠ Broadcast Pool B · Non-MEV Privacy Profile
