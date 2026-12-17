@@ -704,7 +704,7 @@ export default function GhostWireDashboard() {
             { key: 'mixnet', label: '1. Live Nym Mixnet & 4-Flow Routing Report', icon: Network },
             { key: 'firewall', label: '2. 7-Vector Fail-Closed Firewall & Red-Team Gauntlet', icon: ShieldAlert },
             { key: 'kanon', label: '3. k-Anonymous Decoy Ring & Split-Circuit Engine', icon: Layers },
-            { key: 'audit', label: '4. On-Chain BSC Attestations & 5-Fix Security Audit', icon: ShieldCheck },
+            { key: 'audit', label: '4. On-Chain BSC Attestations & 9-Fix Security Audit', icon: ShieldCheck },
           ].map(({ key, label, icon: Icon }) => (
             <button
               key={key}
@@ -785,7 +785,7 @@ export default function GhostWireDashboard() {
                   <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-3.5">
                     <div className="text-[11px] text-slate-400">Clearnet Source IP</div>
                     <div className="text-lg font-bold mono text-rose-300 mt-1">{activeClearIp}</div>
-                    <div className="text-[11px] text-slate-500 mt-1">3/3 Public Echo Consensus</div>
+                    <div className="text-[11px] text-slate-400 mt-1">3/3 Public Echo Consensus</div>
                   </div>
                   <div className="rounded-xl bg-emerald-950/30 border border-emerald-500/30 p-3.5">
                     <div className="text-[11px] text-emerald-300">Nym 5-Hop Exit IP</div>
