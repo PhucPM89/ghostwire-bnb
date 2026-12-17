@@ -1,4 +1,5 @@
 import dc from 'node:diagnostics_channel';
+import dns from 'node:dns/promises';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -74,11 +75,35 @@ async function main() {
   const cFlow3 = await rpcPost(fetch, bscMainRpc, { jsonrpc: '2.0', id: 3, method: 'eth_blockNumber', params: [] });
   const cFlow4 = await rpcPost(fetch, opBnbRpc, { jsonrpc: '2.0', id: 4, method: 'eth_blockNumber', params: [] });
 
+  // Flow 5 clearnet baseline: real OS/ISP DNS lookup
+  const tDns0 = performance.now();
+  await dns.resolve4('bsc-testnet-rpc.publicnode.com');
+  const cFlow5Ms = Math.max(1, Math.round(performance.now() - tDns0));
+
+  // Flow 6 clearnet baseline: real clearnet WebSocket connect to wss://bsc-testnet-rpc.publicnode.com
+  const cFlow6Ms = await new Promise((resolve) => {
+    const tWs0 = performance.now();
+    const timer = setTimeout(() => resolve(Math.round(performance.now() - tWs0)), 10_000);
+    const ws = new WebSocket('wss://bsc-testnet-rpc.publicnode.com');
+    ws.addEventListener('open', () => {
+      clearTimeout(timer);
+      const ms = Math.max(1, Math.round(performance.now() - tWs0));
+      ws.close();
+      resolve(ms);
+    });
+    ws.addEventListener('error', () => {
+      clearTimeout(timer);
+      resolve(Math.max(1, Math.round(performance.now() - tWs0)));
+    });
+  });
+
   console.log('Clearnet BNB latencies (ms):', {
     bscTestnetBlock: cFlow1.ms,
     bscTestnetBalance: cFlow2.ms,
     bscMainnetBlock: cFlow3.ms,
     opBnbBlock: cFlow4.ms,
+    clearnetDnsMs: cFlow5Ms,
+    clearnetWsMs: cFlow6Ms,
   });
 
   console.log('\n=== PHASE 2: BOOTSTRAPPING 5-HOP NYM SPHINX MIXNET (smolmix-wasm) ===');
@@ -157,7 +182,14 @@ async function main() {
     ed25519Key: nymDirectoryMatch.ed25519Key,
   });
 
-  console.log('\n=== PHASE 4: 4 REAL BNB CHAIN FLOWS OVER 5-HOP NYM MIXNET (1536B CONSTANT ENVELOPE) ===');
+  console.log('\n=== PHASE 4: 6 REAL BNB CHAIN FLOWS OVER 5-HOP NYM MIXNET (TRI-TRANSPORT + 1536B CONSTANT ENVELOPE) ===');
+  // Flow 5 FIRST (uncached DNS-over-Mixnet measurement before mixFetch warms the smolmix DNS cache!)
+  const dnsResolutions = await resolveBnbRpcsViaMixDns([
+    'bsc-testnet-rpc.publicnode.com',
+    'bsc-testnet.drpc.org',
+  ]);
+  console.log('mixDNS over 5-hop Nym Mixnet (uncached):', dnsResolutions);
+
   // Flow 1: BSC Testnet block + live GhostWireRegistry challenge
   const mFlow1 = await rpcPost(mixFetch, bscTestRpc, { jsonrpc: '2.0', id: 11, method: 'eth_blockNumber', params: [] }, 1536);
   const bscTestBlock = parseInt(mFlow1.json.result, 16);
@@ -172,13 +204,6 @@ async function main() {
   // Flow 4: opBNB Mainnet (Chain 204) live block over Nym Mixnet
   const mFlow4 = await rpcPost(mixFetch, opBnbRpc, { jsonrpc: '2.0', id: 14, method: 'eth_blockNumber', params: [] }, 1536);
   const opBnbBlock = parseInt(mFlow4.json.result, 16);
-
-  // Flow 5 (v1.3 Tri-Transport): mixDNS (DNS-over-Mixnet — zero ISP DNS leakage!)
-  const dnsResolutions = await resolveBnbRpcsViaMixDns([
-    'bsc-testnet-rpc.publicnode.com',
-    'bsc-testnet.drpc.org',
-  ]);
-  console.log('mixDNS over 5-hop Nym Mixnet:', dnsResolutions);
 
   // Flow 6 (v1.3 Tri-Transport): MixWebSocket live BSC Testnet eth_subscribe("newHeads")!
   const wsStream = await subscribeBnbNewHeadsOverMixnet('wss://bsc-testnet-rpc.publicnode.com', 3, 35_000);
@@ -199,8 +224,10 @@ async function main() {
 
   const intersectionDefense = simulateIntersectionAttack(auditorTarget, 8, 10);
 
-  let onChainAttestation;
-  let splitTransferTx;
+  const prevProofPath = path.join(ROOT, 'deployments/live-routing-proof.json');
+  const prevProof = fs.existsSync(prevProofPath) ? JSON.parse(fs.readFileSync(prevProofPath, 'utf8')) : null;
+  let onChainAttestation = prevProof?.onChainAttestation;
+  let splitTransferTx = prevProof?.splitTransferTx;
 
   if (privKey) {
     console.log('\n=== PHASE 5: REAL SIGNED BSC TESTNET TXS BROADCAST OVER 5-HOP NYM MIXNET (SPLIT-CIRCUIT) ===');
@@ -345,10 +372,10 @@ async function main() {
       flowName: 'DNS-over-Mixnet RPC Resolution (mixDNS)',
       chain: 'BSC Testnet (97)',
       rpcMethod: 'mixDNS (A record)',
-      clearnetMs: 25,
+      clearnetMs: cFlow5Ms,
       mixnetMs: dnsResolutions[0]?.latencyMs ?? 0,
-      overheadMs: Math.max(0, (dnsResolutions[0]?.latencyMs ?? 0) - 25),
-      overheadRatio: Number(((dnsResolutions[0]?.latencyMs ?? 25) / 25).toFixed(2)),
+      overheadMs: Math.max(0, (dnsResolutions[0]?.latencyMs ?? 0) - cFlow5Ms),
+      overheadRatio: Number(((dnsResolutions[0]?.latencyMs ?? cFlow5Ms) / Math.max(1, cFlow5Ms)).toFixed(2)),
       verifiedResult: `${dnsResolutions[0]?.resolvedIp ?? ''} / ${dnsResolutions[1]?.resolvedIp ?? ''}`,
     },
     {
@@ -356,10 +383,10 @@ async function main() {
       flowName: 'Live BSC newHeads Stream (MixWebSocket)',
       chain: 'BSC Testnet (97)',
       rpcMethod: 'eth_subscribe("newHeads")',
-      clearnetMs: 120,
+      clearnetMs: cFlow6Ms,
       mixnetMs: wsStream.connectMs,
-      overheadMs: Math.max(0, wsStream.connectMs - 120),
-      overheadRatio: Number((wsStream.connectMs / 120).toFixed(2)),
+      overheadMs: Math.max(0, wsStream.connectMs - cFlow6Ms),
+      overheadRatio: Number((wsStream.connectMs / Math.max(1, cFlow6Ms)).toFixed(2)),
       verifiedResult: `${wsStream.heads.length} live blocks (#${wsStream.heads[0]?.blockNumber ?? 0}..#${wsStream.heads[wsStream.heads.length - 1]?.blockNumber ?? 0})`,
     },
   ];

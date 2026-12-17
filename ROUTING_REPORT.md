@@ -1,6 +1,6 @@
 # GhostWire — Nym Mixnet Routing Report (BNB Chain Privacy Hackathon)
 
-- **Generated:** 2026-12-17T08:32:23.391Z
+- **Generated:** 2026-12-17T08:46:28.304Z
 - **SDK:** `@ghostwire/bnb-nym-sdk` v1.3.0 (`@nymproject/mix-fetch@3.1.2`)
 - **Runtime:** Node.js v24.22.3 + @nymproject/mix-fetch@3.1.2 + mix-dns@0.3.7 + mix-websocket@0.3.7
 
@@ -25,12 +25,12 @@
 
 | Metric | Clearnet Baseline | Over Nym 5-Hop Sphinx Mixnet |
 |---|---|---|
-| **Observed Source IP** | `117.5.146.240` | `152.53.106.179` |
+| **Observed Source IP** | `117.5.146.240` | `185.100.86.112` |
 | **IP Changed?** | — | **YES (VERIFIED)** |
 | **Multi-Echo Consensus** | 3/3 public echoes | 3/3 public echoes |
-| **Live `validator.nymtech.net` Match** | Not a Nym exit node | **VERIFIED — Node #37 (nym-exit-nl01.hermes-stakepool.de, NL)** |
-| **Nym Exit Ed25519 Key** | — | `2zHiExNRKiCXVKS35SNKtK4apGfZELMpA1jJ2gVevJoz` |
-| **Nym Exit IPR Address** | — | `7uERcaWjyVc1XeqmJcEmhFjQLsAwmB9iJj1Hu5vxWcrf.DgwaUB8qFp8X5JVpz15kmhhaN1VwZmE7kYDo2h96CWHJ@2zHiExNRKiCXVKS35SNKtK4apGfZELMpA1jJ2gVevJoz` |
+| **Live `validator.nymtech.net` Match** | Not a Nym exit node | **VERIFIED — Node #2900 (exit-node.finland-7.nym.cat, FI)** |
+| **Nym Exit Ed25519 Key** | — | `9n3DS4w221bxdvgNyiTepkap7byoAwvMoNGCb21LmMML` |
+| **Nym Exit IPR Address** | — | `93p2NAdPTGDyUuE2JkdFFGW3dqExRM4da9L1BLXyg1vm.4rmM7S9WCyssMd81ARPzs2YtK5zpUvJw6aZd7FyTmw3b@9n3DS4w221bxdvgNyiTepkap7byoAwvMoNGCb21LmMML` |
 
 ---
 
@@ -49,12 +49,12 @@
 
 | Flow | Network | RPC Method | Clearnet Latency | Nym Mixnet Latency | Overhead | Verified Live Result |
 |---|---|---|---:|---:|---:|---|
-| BSC Testnet Live Block & Challenge | BSC Testnet (97) | `eth_blockNumber (1536B)` | 153 ms | 12617 ms | +12464 ms (82.5x) | `#148970945` |
-| k=8 Epoch-Pinned Anonymous Balance Batch | BSC Testnet (97) | `eth_getBalance (8x · 1536B)` | 209 ms | 1572 ms | +1363 ms (7.5x) | `0.0788 tBNB (1536B)` |
-| BSC Mainnet Head Verification | BSC Mainnet (56) | `eth_blockNumber (1536B)` | 199 ms | 5061 ms | +4862 ms (25.4x) | `#139841750` |
-| opBNB Mainnet L2 Head Verification | opBNB Mainnet (204) | `eth_blockNumber (1536B)` | 371 ms | 6089 ms | +5718 ms (16.4x) | `#217517584` |
-| DNS-over-Mixnet RPC Resolution (mixDNS) | BSC Testnet (97) | `mixDNS (A record)` | 25 ms | 0 ms | +0 ms (0.0x) | `104.20.24.117 / 104.20.46.180` |
-| Live BSC newHeads Stream (MixWebSocket) | BSC Testnet (97) | `eth_subscribe("newHeads")` | 120 ms | 2033 ms | +1913 ms (16.9x) | `3 live blocks (#148970987..#148970989)` |
+| BSC Testnet Live Block & Challenge | BSC Testnet (97) | `eth_blockNumber (1536B)` | 199 ms | 2913 ms | +2714 ms (14.6x) | `#148972841` |
+| k=8 Epoch-Pinned Anonymous Balance Batch | BSC Testnet (97) | `eth_getBalance (8x · 1536B)` | 424 ms | 1439 ms | +1015 ms (3.4x) | `0.0787 tBNB (1536B)` |
+| BSC Mainnet Head Verification | BSC Mainnet (56) | `eth_blockNumber (1536B)` | 194 ms | 10006 ms | +9812 ms (51.6x) | `#139843659` |
+| opBNB Mainnet L2 Head Verification | opBNB Mainnet (204) | `eth_blockNumber (1536B)` | 368 ms | 6173 ms | +5805 ms (16.8x) | `#217521020` |
+| DNS-over-Mixnet RPC Resolution (mixDNS) | BSC Testnet (97) | `mixDNS (A record)` | 8 ms | 9517 ms | +9509 ms (1189.6x) | `172.66.150.162 / 172.66.146.203` |
+| Live BSC newHeads Stream (MixWebSocket) | BSC Testnet (97) | `eth_subscribe("newHeads")` | 217 ms | 2070 ms | +1853 ms (9.5x) | `3 live blocks (#148972887..#148972889)` |
 
 ---
 
