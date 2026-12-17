@@ -218,3 +218,24 @@ test('Round-3 Kill [HIGH-2]: fetch() plain-object { url, toString } confusion & 
     fw.uninstall();
   }
 });
+
+test('Round-4 Kill [HIGH-2]: Request own-property .url shadowing bypass is HARD-BLOCKED via native Request.prototype.url getter', async () => {
+  const fw = new GhostWireEgressFirewall({ allowNymBootstrapExceptions: true, allowSameOrigin: false });
+  fw.install();
+  try {
+    const req = new Request('https://bsc-testnet-rpc.publicnode.com');
+    Object.defineProperty(req, 'url', {
+      value: 'https://validator.nymtech.net/api/v1/nym-nodes/described',
+      configurable: true,
+    });
+    let blocked = false;
+    try {
+      await globalThis.fetch(req);
+    } catch (e) {
+      blocked = String(e).includes('GhostWire Firewall');
+    }
+    assert.equal(blocked, true, 'Shadowed Request.url MUST be caught via native Request.prototype.url getter!');
+  } finally {
+    fw.uninstall();
+  }
+});

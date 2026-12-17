@@ -125,6 +125,7 @@ export class BrowserEgressFirewall {
   private onLog?: (entry: FirewallLogEntry) => void;
 
   private origFetch?: typeof window.fetch;
+  private origRequestUrlGet?: () => string;
   private origXhrOpen?: typeof XMLHttpRequest.prototype.open;
   private origWS?: typeof WebSocket;
   private origBeacon?: typeof navigator.sendBeacon;
@@ -134,6 +135,7 @@ export class BrowserEgressFirewall {
   private origWebTransport?: unknown;
   private origSharedWorker?: unknown;
   private origWorker?: unknown;
+  private origCreateElement?: typeof Document.prototype.createElement;
   private origIframeCWDesc?: PropertyDescriptor;
   private origIframeCDDesc?: PropertyDescriptor;
 
@@ -233,10 +235,19 @@ export class BrowserEgressFirewall {
     const win = window as unknown as Record<string, unknown>;
 
     this.origFetch = window.fetch.bind(window);
+    this.origRequestUrlGet =
+      typeof Request !== 'undefined'
+        ? (Object.getOwnPropertyDescriptor(Request.prototype, 'url')?.get as (() => string) | undefined)
+        : undefined;
     window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
-      // Round-3 HIGH-2 FIX: Distinguish true Request instances from plain { url, toString } objects!
+      // Round-3 HIGH-2 + Round-4 HIGH-2 FIX: Distinguish true Request instances AND read native
+      // Request.prototype.url getter (defeats Object.defineProperty(req, 'url', ...) shadowing!)
       const isReq = typeof Request !== 'undefined' && input instanceof Request;
-      const url = isReq ? input.url : String(input);
+      const url = isReq
+        ? self.origRequestUrlGet
+          ? self.origRequestUrlGet.call(input)
+          : input.url
+        : String(input);
       const v = self.evaluate('fetch', url);
       self.emit('fetch', url, v.action, v.reason);
       if (!v.allowed) return Promise.reject(new Error(`[GhostWire Firewall] ${v.reason}`));
@@ -335,8 +346,19 @@ export class BrowserEgressFirewall {
       };
     }
 
-    // Round-3 HIGH-1 FIX: Lock down HTMLIFrameElement.prototype.contentWindow/contentDocument so
-    // dynamically created `about:blank` iframes cannot expose unpatched WebRTC STUN or clearnet WebSocket!
+    // Round-3 HIGH-1 + Round-4 HIGH-3 FIX: Block `document.createElement('iframe')` AND lock down
+    // HTMLIFrameElement.prototype.contentWindow/contentDocument so `window.frames[window.length - 1]`
+    // can NEVER expose an unpatched `about:blank` WindowProxy with clearnet WebRTC/WebSocket!
+    if (typeof Document !== 'undefined' && typeof Document.prototype?.createElement === 'function') {
+      this.origCreateElement = Document.prototype.createElement;
+      Document.prototype.createElement = function (this: Document, tagName: string, options?: ElementCreationOptions) {
+        if (String(tagName).toLowerCase() === 'iframe') {
+          self.emit('webrtc', 'document.createElement(iframe)', 'BLOCKED', 'Blocked iframe creation to prevent window.frames unpatched realm escape');
+          throw new Error('[GhostWire Firewall] Blocked iframe creation (prevents unpatched window.frames WebRTC/WS escape)');
+        }
+        return self.origCreateElement!.call(this, tagName, options);
+      } as typeof Document.prototype.createElement;
+    }
     if (typeof HTMLIFrameElement !== 'undefined' && HTMLIFrameElement.prototype) {
       this.origIframeCWDesc = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'contentWindow');
       this.origIframeCDDesc = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'contentDocument');
@@ -361,13 +383,15 @@ export class BrowserEgressFirewall {
     if (typeof win.Worker !== 'undefined') {
       this.origWorker = win.Worker;
       const OrigW = this.origWorker as new (url: string, opts?: unknown) => unknown;
-      win.Worker = function (url: string | URL, opts?: unknown) {
+      const GuardedW = function (url: string | URL, opts?: unknown) {
         const target = typeof url === 'string' ? url : url.toString();
         const v = self.evaluate('worker', target);
         self.emit('worker', target, v.action, v.reason);
         if (!v.allowed) throw new Error(`[GhostWire Firewall] ${v.reason}`);
         return new OrigW(target, opts);
       };
+      GuardedW.prototype = OrigW.prototype;
+      win.Worker = GuardedW;
     }
 
     this.active = true;
@@ -392,6 +416,9 @@ export class BrowserEgressFirewall {
     if (this.origWebTransport) win.WebTransport = this.origWebTransport;
     if (this.origSharedWorker) win.SharedWorker = this.origSharedWorker;
     if (this.origWorker) win.Worker = this.origWorker;
+    if (this.origCreateElement && typeof Document !== 'undefined' && Document.prototype) {
+      Document.prototype.createElement = this.origCreateElement;
+    }
     if (typeof HTMLIFrameElement !== 'undefined' && HTMLIFrameElement.prototype) {
       try {
         if (this.origIframeCWDesc) Object.defineProperty(HTMLIFrameElement.prototype, 'contentWindow', this.origIframeCWDesc);

@@ -127,14 +127,17 @@ export function isNymBootstrapException(
 }
 
 /**
- * 6-Vector Fail-Closed Browser Egress Firewall (Audit-Hardened v1.1).
+ * 9-Vector Fail-Closed Browser Egress Firewall (Audit-Hardened v2.3).
  * Hard-blocks unauthorized clearnet leaks across:
- *   1. window.fetch
+ *   1. window.fetch (native Request.prototype.url getter immune to own-property shadowing)
  *   2. XMLHttpRequest.prototype.open
  *   3. window.WebSocket (strictly pinned to topology-verified Nym entry gateways!)
- *   4. navigator.sendBeacon
+ *   4. Navigator.prototype.sendBeacon
  *   5. window.EventSource
  *   6. window.RTCPeerConnection (blocks WebRTC STUN/ICE real-IP leakage!)
+ *   7. window.WebTransport
+ *   8. window.SharedWorker & non-blob Worker
+ *   9. HTMLIFrameElement / Document.prototype.createElement('iframe') fresh-realm escape lock
  */
 export class GhostWireEgressFirewall {
   private active = false;
@@ -144,6 +147,7 @@ export class GhostWireEgressFirewall {
   private allowedNymGateways: Set<string>;
 
   private origFetch?: typeof globalThis.fetch;
+  private origRequestUrlGet?: () => string;
   private origXhrOpen?: typeof XMLHttpRequest.prototype.open;
   private origWebSocket?: typeof WebSocket;
   private origSendBeacon?: typeof Navigator.prototype.sendBeacon;
@@ -153,6 +157,9 @@ export class GhostWireEgressFirewall {
   private origWebTransport?: unknown;
   private origSharedWorker?: unknown;
   private origWorker?: unknown;
+  private origCreateElement?: typeof Document.prototype.createElement;
+  private origIframeCWDesc?: PropertyDescriptor;
+  private origIframeCDDesc?: PropertyDescriptor;
 
   constructor(policy: Partial<FirewallPolicy> = {}) {
     this.policy = {
@@ -295,9 +302,18 @@ export class GhostWireEgressFirewall {
 
     if (typeof globalThis.fetch === 'function') {
       this.origFetch = globalThis.fetch.bind(globalThis);
+      this.origRequestUrlGet =
+        typeof Request !== 'undefined'
+          ? (Object.getOwnPropertyDescriptor(Request.prototype, 'url')?.get as (() => string) | undefined)
+          : undefined;
       globalThis.fetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
         const isReq = typeof Request !== 'undefined' && input instanceof Request;
-        const url = isReq ? input.url : String(input);
+        // Round-4 HIGH-2 FIX: Use native Request.prototype.url getter (defeats Object.defineProperty(req, 'url', ...) shadowing!)
+        const url = isReq
+          ? self.origRequestUrlGet
+            ? self.origRequestUrlGet.call(input)
+            : input.url
+          : String(input);
         const verdict = self.evaluate('fetch', url);
         self.record('fetch', url, verdict.action, verdict.reason);
         if (!verdict.allowed) {
@@ -438,7 +454,41 @@ export class GhostWireEgressFirewall {
         }
         return new OrigW(target, opts);
       };
+      GuardedW.prototype = OrigW.prototype;
       g.Worker = GuardedW;
+    }
+
+    // Round-4 HIGH-3 FIX: Mirror browser iframe fresh-realm lockdown in SDK AND block Document.prototype.createElement('iframe')
+    // so `window.frames[window.length - 1]` cannot escape with an unpatched WindowProxy!
+    if (typeof Document !== 'undefined' && typeof Document.prototype?.createElement === 'function') {
+      this.origCreateElement = Document.prototype.createElement;
+      Document.prototype.createElement = function (this: Document, tagName: string, options?: ElementCreationOptions) {
+        if (String(tagName).toLowerCase() === 'iframe') {
+          self.record('webrtc', 'document.createElement(iframe)', 'BLOCKED', 'Blocked iframe creation to prevent window.frames unpatched realm escape');
+          throw new Error('[GhostWire Firewall] Blocked iframe creation (prevents unpatched window.frames WebRTC/WS escape)');
+        }
+        return self.origCreateElement!.call(this, tagName, options);
+      } as typeof Document.prototype.createElement;
+    }
+    if (typeof HTMLIFrameElement !== 'undefined' && HTMLIFrameElement.prototype) {
+      this.origIframeCWDesc = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'contentWindow');
+      this.origIframeCDDesc = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'contentDocument');
+      try {
+        Object.defineProperty(HTMLIFrameElement.prototype, 'contentWindow', {
+          configurable: true,
+          get() {
+            self.record('webrtc', 'about:blank#iframe.contentWindow', 'BLOCKED', 'Blocked iframe fresh-realm escape');
+            return null;
+          },
+        });
+        Object.defineProperty(HTMLIFrameElement.prototype, 'contentDocument', {
+          configurable: true,
+          get() {
+            self.record('webrtc', 'about:blank#iframe.contentDocument', 'BLOCKED', 'Blocked iframe fresh-realm document escape');
+            return null;
+          },
+        });
+      } catch {}
     }
 
     this.active = true;
@@ -465,11 +515,20 @@ export class GhostWireEgressFirewall {
     if (this.origWebTransport) g.WebTransport = this.origWebTransport;
     if (this.origSharedWorker) g.SharedWorker = this.origSharedWorker;
     if (this.origWorker) g.Worker = this.origWorker;
+    if (this.origCreateElement && typeof Document !== 'undefined' && Document.prototype) {
+      Document.prototype.createElement = this.origCreateElement;
+    }
+    if (typeof HTMLIFrameElement !== 'undefined' && HTMLIFrameElement.prototype) {
+      try {
+        if (this.origIframeCWDesc) Object.defineProperty(HTMLIFrameElement.prototype, 'contentWindow', this.origIframeCWDesc);
+        if (this.origIframeCDDesc) Object.defineProperty(HTMLIFrameElement.prototype, 'contentDocument', this.origIframeCDDesc);
+      } catch {}
+    }
     this.active = false;
   }
 
   /**
-   * Executes a live 7-Vector Red-Team Clearnet Leak Penetration Gauntlet
+   * Executes a live 9-Vector Red-Team Clearnet Leak Penetration Gauntlet
    * (including Trojan Nym Gateway Subdomain Spoofing!).
    */
   public async runRedTeamGauntlet(): Promise<RedTeamProbeResult[]> {

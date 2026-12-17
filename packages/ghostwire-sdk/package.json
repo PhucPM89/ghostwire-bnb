@@ -2,7 +2,7 @@
   "name": "@ghostwire/bnb-nym-sdk",
   "version": "1.3.0",
   "type": "module",
-  "description": "6-Vector Fail-Closed Nym Mixnet Firewall, Epoch-Pinned k-Anonymous Decoy Ring, and Split-Circuit BNB Stack ethers v6 SDK",
+  "description": "9-Vector Fail-Closed Nym Mixnet Firewall, Epoch-Pinned k-Anonymous Decoy Ring, and Split-Circuit BNB Stack ethers v6 SDK",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {

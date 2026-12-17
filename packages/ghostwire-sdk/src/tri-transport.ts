@@ -65,7 +65,7 @@ export function subscribeBnbNewHeadsOverMixnet(
       settled = true;
       clearTimeout(timer);
       try {
-        ws.close();
+        void Promise.resolve(ws.close()).catch(() => {});
       } catch {
         // ignore close race
       }
@@ -82,7 +82,13 @@ export function subscribeBnbNewHeadsOverMixnet(
 
     ws.addEventListener('open', () => {
       connectMs = Math.round(performance.now() - started);
-      ws.send(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_subscribe', params: ['newHeads'] }));
+      try {
+        void Promise.resolve(
+          ws.send(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_subscribe', params: ['newHeads'] }))
+        ).catch(finish);
+      } catch (sendErr) {
+        finish(sendErr);
+      }
     });
 
     ws.addEventListener('message', (rawEv: Event) => {

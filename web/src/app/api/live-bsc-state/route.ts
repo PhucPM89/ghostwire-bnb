@@ -31,7 +31,9 @@ export async function GET() {
   let lastErr: unknown;
   for (const rpc of RPCS) {
     try {
-      const provider = new ethers.JsonRpcProvider(rpc, 97, { staticNetwork: true });
+      const fetchReq = new ethers.FetchRequest(rpc);
+      fetchReq.timeout = 10_000;
+      const provider = new ethers.JsonRpcProvider(fetchReq, 97, { staticNetwork: true });
       const registry = new ethers.Contract(GHOSTWIRE_REGISTRY_ADDRESS, REGISTRY_ABI, provider);
       const [blockNumber, attCount, splitCount, challenge, recentRaw, auditorRaw] = await Promise.all([
         provider.getBlockNumber(),

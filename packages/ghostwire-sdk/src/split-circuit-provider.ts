@@ -1,4 +1,4 @@
-import { FetchRequest, JsonRpcProvider, Wallet, TransactionRequest } from 'ethers';
+import { FetchRequest, JsonRpcProvider, Wallet, TransactionRequest, keccak256, toUtf8Bytes } from 'ethers';
 import {
   setupMixTunnel,
   disconnectMixTunnel,
@@ -7,7 +7,7 @@ import {
   mixGetUrl,
   type SetupMixTunnelOpts,
 } from '@nymproject/mix-fetch';
-import { BNB_NETWORKS, type BnbChainKey, type BnbNetworkConfig } from './networks.js';
+import { BNB_NETWORKS, CANONICAL_BSC_DECOY_POOL, type BnbChainKey, type BnbNetworkConfig } from './networks.js';
 import {
   buildEpochPinnedDecoyRing,
   generateLocalVaultSalt,
@@ -187,18 +187,24 @@ export class GhostWireBnbClient {
   }
 
   /**
-   * Round-3 CRIT-1 FIX: Harvests active `tx.from` EOAs ONCE per epoch from a deterministic historical
-   * epoch-anchor block (NOT `'latest'`) over the 5-hop Nym Mixnet!
-   * - Defeats static decoy-pool subtraction (real on-chain EOAs)
-   * - Defeats 1-query same-RPC block-subtraction oracle (never queries `'latest'`)
-   * - Preserves 100% Epoch-Pinned intersection resistance (cache threshold == store threshold == 16!)
+   * Round-4 HIGH-1 FIX: Harvests active `tx.from` EOAs ONCE per epoch from a CLIENT-PRIVATE
+   * salt-derived historical anchor block (`keccak256(localSaltHex || epochId)`) using a single
+   * 10-block padded JSON-RPC batch (preferring a secondary Read Pool A endpoint when available).
+   * - Defeats public-formula 1-query set-difference oracle (anchor block depends on secret `localSaltHex`)
+   * - Succeeds on sparse BSC Testnet & opBNB (10-block batch merged with canonical EOA pool & cached once per epoch!)
    */
   public async harvestActiveEoasOverMixnet(minCount = 16): Promise<string[]> {
     if (this.liveDecoyEoaPool && this.liveDecoyEoaPool.length >= minCount) {
       return this.liveDecoyEoaPool;
     }
     const harvested = new Set<string>();
-    for (const endpoint of this.network.readRpcPool) {
+    const harvestOrder =
+      this.network.readRpcPool.length > 1
+        ? [...this.network.readRpcPool.slice(1), this.network.readRpcPool[0]]
+        : this.network.readRpcPool;
+    const saltOffset = Number(BigInt(keccak256(toUtf8Bytes(`${this.localSaltHex}:${this.epochId}:anchor`))) % 80_000n);
+
+    for (const endpoint of harvestOrder) {
       try {
         const headBody = padJsonRpcPayload(
           { jsonrpc: '2.0', id: 98, method: 'eth_blockNumber', params: [] },
@@ -214,41 +220,44 @@ export class GhostWireBnbClient {
         if (!headRes.ok) continue;
         const headJson = (await headRes.json()) as { result?: string };
         const latestNum = Number.parseInt(headJson.result ?? '0', 16);
-        if (!Number.isFinite(latestNum) || latestNum < 50_000) continue;
+        if (!Number.isFinite(latestNum) || latestNum < 100_000) continue;
 
-        // Deterministic historical epoch-anchor block (multiple of 200,000, ~1 week old -> identical all epoch!)
-        const anchorBlock = Math.max(1, Math.floor(latestNum / 200_000) * 200_000 - 10_000);
-        for (let offset = 0; offset < 3 && harvested.size < 32; offset++) {
-          const blkHex = '0x' + (anchorBlock + offset).toString(16);
-          const body = padJsonRpcPayload(
-            { jsonrpc: '2.0', id: 99 + offset, method: 'eth_getBlockByNumber', params: [blkHex, true] },
-            2048
-          );
-          const res = await mixFetch(endpoint, {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body,
-            redirect: 'error',
-            signal: AbortSignal.timeout(this.rpcTimeoutMs),
-          });
-          if (!res.ok) break;
-          const json = (await res.json()) as { result?: { transactions?: Array<{ from?: string }> } };
-          for (const tx of json.result?.transactions ?? []) {
+        const anchorBlock = Math.max(1, latestNum - 15_000 - saltOffset);
+        const blockBatch = Array.from({ length: 10 }, (_, offset) => ({
+          jsonrpc: '2.0',
+          id: 100 + offset,
+          method: 'eth_getBlockByNumber',
+          params: ['0x' + (anchorBlock + offset).toString(16), true],
+        }));
+        const res = await mixFetch(endpoint, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: padJsonRpcPayload(blockBatch, 2048),
+          redirect: 'error',
+          signal: AbortSignal.timeout(this.rpcTimeoutMs),
+        });
+        if (!res.ok) continue;
+        const jsonList = (await res.json()) as Array<{ result?: { transactions?: Array<{ from?: string }> } }>;
+        for (const item of Array.isArray(jsonList) ? jsonList : []) {
+          for (const tx of item.result?.transactions ?? []) {
             if (tx.from && /^0x[0-9a-fA-F]{40}$/.test(tx.from)) {
               harvested.add(tx.from);
             }
             if (harvested.size >= 48) break;
           }
+          if (harvested.size >= 48) break;
         }
-        if (harvested.size >= minCount) break;
+        if (harvested.size > 0) break;
       } catch {
         // try next Read Pool A endpoint
       }
     }
-    if (harvested.size >= minCount) {
-      this.liveDecoyEoaPool = Array.from(harvested);
+    for (const addr of CANONICAL_BSC_DECOY_POOL) {
+      if (harvested.size >= Math.max(minCount, 24)) break;
+      harvested.add(addr);
     }
-    return this.liveDecoyEoaPool ?? [];
+    this.liveDecoyEoaPool = Array.from(harvested);
+    return this.liveDecoyEoaPool;
   }
 
   /**
@@ -280,6 +289,7 @@ export class GhostWireBnbClient {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: paddedBody,
+          redirect: 'error',
           signal: AbortSignal.timeout(this.rpcTimeoutMs),
         });
         if (!res.ok) {
@@ -311,7 +321,10 @@ export class GhostWireBnbClient {
    * Red-Team v2.1: Fetches `eth_getTransactionCount` hidden inside the same Epoch-Pinned
    * Live-EOA k-Anonymous Decoy Ring + 2048B constant envelope with Read Pool A failover.
    */
-  public async getKAnonymousNonce(address: string, blockTag: 'pending' | 'latest' = 'pending'): Promise<number> {
+  private async getKAnonymousNonceWithEndpoint(
+    address: string,
+    blockTag: 'pending' | 'latest' = 'pending'
+  ): Promise<{ nonce: number; endpoint: string }> {
     const livePool = await this.harvestActiveEoasOverMixnet().catch(() => []);
     const ring = buildEpochPinnedDecoyRing(address, {
       k: this.kAnonymity,
@@ -335,6 +348,7 @@ export class GhostWireBnbClient {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: paddedBody,
+          redirect: 'error',
           signal: AbortSignal.timeout(this.rpcTimeoutMs),
         });
         if (!res.ok) {
@@ -347,12 +361,17 @@ export class GhostWireBnbClient {
           lastErr = new Error(`k-Anon nonce response missing target slot: ${targetResponse?.error?.message ?? 'empty'}`);
           continue;
         }
-        return Number(BigInt(targetResponse.result));
+        return { nonce: Number(BigInt(targetResponse.result)), endpoint };
       } catch (err) {
         lastErr = err;
       }
     }
     throw new Error(`Mixnet k-Anon nonce failed across Read Pool A: ${String(lastErr)}`);
+  }
+
+  public async getKAnonymousNonce(address: string, blockTag: 'pending' | 'latest' = 'pending'): Promise<number> {
+    const res = await this.getKAnonymousNonceWithEndpoint(address, blockTag);
+    return res.nonce;
   }
 
   /**
@@ -392,11 +411,12 @@ export class GhostWireBnbClient {
       return { gasPrice: 3_000_000_000n, endpoint: readEndpoint };
     };
 
-    const [nonce, gasInfo] = await Promise.all([
-      this.getKAnonymousNonce(signer.address, 'pending'),
-      fetchGasPriceFailover(),
+    const [nonceInfo, gasInfo] = await Promise.all([
+      this.getKAnonymousNonceWithEndpoint(signer.address, 'pending'),
+      tx.gasPrice != null ? Promise.resolve({ gasPrice: BigInt(tx.gasPrice), endpoint: readEndpoint }) : fetchGasPriceFailover(),
     ]);
-    const actualReadEndpoint = gasInfo.endpoint;
+    const nonce = nonceInfo.nonce;
+    const actualReadEndpoint = nonceInfo.endpoint;
     const gasPrice = tx.gasPrice ?? gasInfo.gasPrice;
     const populated: TransactionRequest = {
       ...tx,
