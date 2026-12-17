@@ -2,12 +2,14 @@
 pragma solidity ^0.8.24;
 
 /**
- * @title GhostWireRegistry (Audit-Hardened v1.1)
- * @notice On-chain EIP-712 Nym Mixnet Routing Attestation Registry & Split-Circuit Transfer Escrow for BNB Chain.
- * @dev Pre-deploy audit fixes applied:
- *      - Fix #2: Strict per-auditor `nonce` bound inside EIP-712 signed struct (prevents cross-session reordering/frontrun).
- *      - Fix #4: Fork-safe dynamic `domainSeparator()` + explicit `receive()`/`fallback()` revert (zero trapped BNB).
- *      - EIP-2 low-s signature malleability guard + 256-block BSC blockhash freshness + leakCount == 0 invariant.
+ * @title GhostWireRegistry (Red-Team Hardened v2.0)
+ * @notice On-chain EIP-712 Nym Mixnet Routing Attestation Registry & Network-Layer Metadata-Protected
+ *         Split-Circuit BNB Transfer Forwarder for BNB Chain.
+ * @dev Red-Team v2.0 Security Hardening:
+ *      - [HIGH-2 FIXED] Binds `expectedSubmitter` inside EIP-712 signed struct (defeats mempool front-running).
+ *      - [HIGH-2 FIXED] Adds per-auditor indexed lookup `getAttestationsByAuditor()` (defeats dashboard eviction griefing).
+ *      - [HIGH-2 FIXED] Strict CEI event ordering in `sendPrivateSplitTransfer` + honest NatSpec (network-layer forwarder, not mixer).
+ *      - EIP-2 low-s guard, fork-safe `domainSeparator()`, 256-block BSC blockhash freshness & `leakCount == 0`.
  */
 contract GhostWireRegistry {
     bytes32 public constant EIP712_DOMAIN_TYPEHASH =
@@ -15,17 +17,18 @@ contract GhostWireRegistry {
 
     bytes32 public constant ATTESTATION_TYPEHASH =
         keccak256(
-            "RoutingAttestation(address auditor,uint256 nonce,uint256 challengeBlockNumber,bytes32 challengeBlockHash,bytes32 clearnetIpHash,bytes32 exitIpHash,uint32 nymNodeId,uint8 flowCount,uint8 leakCount,uint8 kAnonymity,bytes32 transcriptHash)"
+            "RoutingAttestation(address auditor,address expectedSubmitter,uint256 nonce,uint256 challengeBlockNumber,bytes32 challengeBlockHash,bytes32 clearnetIpHash,bytes32 exitIpHash,uint32 nymNodeId,uint8 flowCount,uint8 leakCount,uint8 kAnonymity,bytes32 transcriptHash)"
         );
 
     bytes32 private constant NAME_HASH = keccak256(bytes("GhostWireRegistry"));
-    bytes32 private constant VERSION_HASH = keccak256(bytes("1"));
+    bytes32 private constant VERSION_HASH = keccak256(bytes("2"));
 
     uint256 private immutable INITIAL_CHAIN_ID;
     bytes32 private immutable INITIAL_DOMAIN_SEPARATOR;
 
     struct AttestationInput {
         address auditor;
+        address expectedSubmitter;
         uint256 nonce;
         uint256 challengeBlockNumber;
         bytes32 challengeBlockHash;
@@ -57,12 +60,14 @@ contract GhostWireRegistry {
     uint256 public attestationCount;
     uint256 public splitTransferCount;
     mapping(uint256 => AttestationRecord) public attestations;
+    mapping(address => uint256[]) private _auditorAttestationIds;
     mapping(bytes32 => bool) public transcriptUsed;
     mapping(address => uint256) public auditorNonce;
 
     uint256 private _locked = 1;
 
     error InvalidAuditor();
+    error UnauthorizedSubmitter();
     error InvalidNonce();
     error InvalidSignature();
     error StaleOrFutureChallengeBlock();
@@ -148,6 +153,7 @@ contract GhostWireRegistry {
             abi.encode(
                 ATTESTATION_TYPEHASH,
                 input.auditor,
+                input.expectedSubmitter,
                 input.nonce,
                 input.challengeBlockNumber,
                 input.challengeBlockHash,
@@ -172,6 +178,9 @@ contract GhostWireRegistry {
         bytes calldata signature
     ) external returns (uint256 id) {
         if (input.auditor == address(0)) revert InvalidAuditor();
+        // Red-Team v2.0 Fix [HIGH-2]: Defeat mempool front-running by enforcing caller matches signed submitter!
+        address allowedSubmitter = input.expectedSubmitter == address(0) ? input.auditor : input.expectedSubmitter;
+        if (msg.sender != allowedSubmitter) revert UnauthorizedSubmitter();
         if (input.nonce != auditorNonce[input.auditor]) revert InvalidNonce();
         if (input.leakCount != 0) revert ClearnetLeakDetected();
         if (
@@ -206,10 +215,19 @@ contract GhostWireRegistry {
         auditorNonce[input.auditor] = input.nonce + 1;
 
         id = ++attestationCount;
+        _auditorAttestationIds[input.auditor].push(id);
+        _storeAndEmitAttestation(id, msg.sender, input);
+    }
+
+    function _storeAndEmitAttestation(
+        uint256 id,
+        address submitter,
+        AttestationInput calldata input
+    ) internal {
         attestations[id] = AttestationRecord({
             id: id,
             auditor: input.auditor,
-            submitter: msg.sender,
+            submitter: submitter,
             nonce: input.nonce,
             challengeBlockNumber: input.challengeBlockNumber,
             challengeBlockHash: input.challengeBlockHash,
@@ -236,7 +254,8 @@ contract GhostWireRegistry {
     }
 
     /**
-     * @notice Executes a Split-Circuit BNB transfer broadcast over Nym Mixnet with an opaque session tag.
+     * @notice Executes a network-layer metadata-protected Split-Circuit BNB transfer forwarder
+     *         (broadcast over Nym Mixnet with an opaque random session tag; not an on-chain mixer).
      */
     function sendPrivateSplitTransfer(
         address payable recipient,
@@ -246,9 +265,6 @@ contract GhostWireRegistry {
         if (msg.value == 0) revert ZeroTransferAmount();
 
         transferId = ++splitTransferCount;
-        (bool ok, ) = recipient.call{value: msg.value}("");
-        if (!ok) revert TransferFailed();
-
         emit SplitCircuitTransferExecuted(
             transferId,
             msg.sender,
@@ -257,6 +273,29 @@ contract GhostWireRegistry {
             sessionTag,
             uint64(block.timestamp)
         );
+
+        (bool ok, ) = recipient.call{value: msg.value}("");
+        if (!ok) revert TransferFailed();
+    }
+
+    /**
+     * @notice Returns up to `maxCount` most recent attestations for a specific auditor (grief-proof lookup!).
+     */
+    function getAttestationsByAuditor(
+        address auditor,
+        uint256 maxCount
+    ) external view returns (AttestationRecord[] memory items) {
+        uint256[] storage ids = _auditorAttestationIds[auditor];
+        uint256 total = ids.length;
+        if (total == 0 || maxCount == 0) {
+            return new AttestationRecord[](0);
+        }
+        uint256 count = maxCount > total ? total : maxCount;
+        if (count > 50) count = 50;
+        items = new AttestationRecord[](count);
+        for (uint256 i = 0; i < count; i++) {
+            items[i] = attestations[ids[total - 1 - i]];
+        }
     }
 
     /**

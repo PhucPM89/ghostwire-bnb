@@ -4,7 +4,9 @@ export type EgressVector =
   | 'websocket'
   | 'sendBeacon'
   | 'eventSource'
-  | 'webrtc';
+  | 'webrtc'
+  | 'webtransport'
+  | 'worker';
 
 export interface FirewallEvent {
   id: number;
@@ -100,18 +102,24 @@ export function isNymBootstrapException(
     };
   }
 
-  // Exception #2: Verified Nym Entry Gateway WebSocket ONLY
-  if (vector === 'websocket' && (parsed.protocol === 'wss:' || parsed.protocol === 'ws:')) {
+  // Exception #2: Verified Nym Entry Gateway WebSocket ONLY (TLS wss: ONLY — plaintext ws: blocked!)
+  if (vector === 'websocket' && parsed.protocol === 'wss:') {
     const isValidPort = parsed.port === '9000' || parsed.port === '9001';
     if (isValidPort && allowedNymGatewayHosts && allowedNymGatewayHosts.has(parsed.host)) {
       return {
         allowed: true,
-        reason: `Nym documented clearnet exception #2: topology-verified Nym Entry Gateway (${parsed.host}:${parsed.port})`,
+        reason: `Nym documented clearnet exception #2: topology-verified TLS Nym Entry Gateway (${parsed.host}:${parsed.port})`,
       };
     }
     return {
       allowed: false,
-      reason: `Blocked unverified WebSocket host (${parsed.host}:${parsed.port || 'default'}) — not in live Nym gateway directory`,
+      reason: `Blocked unverified WebSocket host (${parsed.host}:${parsed.port || 'default'}) — not in live bonded Nym entry gateway directory`,
+    };
+  }
+  if (vector === 'websocket' && parsed.protocol === 'ws:') {
+    return {
+      allowed: false,
+      reason: `Blocked plaintext ws:// WebSocket (${parsed.host}) — TLS wss:// mandatory`,
     };
   }
 
@@ -141,6 +149,9 @@ export class GhostWireEgressFirewall {
   private origSendBeacon?: typeof Navigator.prototype.sendBeacon;
   private origEventSource?: typeof EventSource;
   private origRTCPeerConnection?: typeof RTCPeerConnection;
+  private origWebkitRTCPeerConnection?: typeof RTCPeerConnection;
+  private origWebTransport?: unknown;
+  private origSharedWorker?: unknown;
 
   constructor(policy: Partial<FirewallPolicy> = {}) {
     this.policy = {
@@ -209,6 +220,25 @@ export class GhostWireEgressFirewall {
         allowed: false,
         action: 'BLOCKED',
         reason: 'WebRTC RTCPeerConnection blocked (prevents STUN/ICE clearnet IP leak)',
+      };
+    }
+
+    if (vector === 'webtransport') {
+      return {
+        allowed: false,
+        action: 'BLOCKED',
+        reason: 'WebTransport HTTP/3 QUIC egress blocked (prevents clearnet QUIC bypass)',
+      };
+    }
+
+    if (vector === 'worker') {
+      if (target.startsWith('blob:') || target.startsWith('data:')) {
+        return { allowed: true, action: 'ALLOWED_SAME_ORIGIN', reason: 'In-memory blob/data Worker URL' };
+      }
+      return {
+        allowed: false,
+        action: 'BLOCKED',
+        reason: `Blocked external/SharedWorker clearnet escape (${target})`,
       };
     }
 
@@ -360,6 +390,32 @@ export class GhostWireEgressFirewall {
         throw new Error(`[GhostWire Firewall] ${verdict.reason}`);
       } as unknown as typeof RTCPeerConnection;
       g.RTCPeerConnection = GuardedRTC;
+      if (typeof g.webkitRTCPeerConnection !== 'undefined') {
+        this.origWebkitRTCPeerConnection = g.webkitRTCPeerConnection as typeof RTCPeerConnection;
+        g.webkitRTCPeerConnection = GuardedRTC;
+      }
+    }
+
+    if (typeof g.WebTransport !== 'undefined') {
+      this.origWebTransport = g.WebTransport;
+      const GuardedWT = function (url: string | URL) {
+        const target = typeof url === 'string' ? url : url.toString();
+        const verdict = self.evaluate('webtransport', target);
+        self.record('webtransport', target, verdict.action, verdict.reason);
+        throw new Error(`[GhostWire Firewall] ${verdict.reason}`);
+      };
+      g.WebTransport = GuardedWT;
+    }
+
+    if (typeof g.SharedWorker !== 'undefined') {
+      this.origSharedWorker = g.SharedWorker;
+      const GuardedSW = function (url: string | URL) {
+        const target = typeof url === 'string' ? url : url.toString();
+        const verdict = self.evaluate('worker', target);
+        self.record('worker', target, verdict.action, verdict.reason);
+        throw new Error(`[GhostWire Firewall] ${verdict.reason}`);
+      };
+      g.SharedWorker = GuardedSW;
     }
 
     this.active = true;
@@ -378,6 +434,9 @@ export class GhostWireEgressFirewall {
     }
     if (this.origEventSource) g.EventSource = this.origEventSource;
     if (this.origRTCPeerConnection) g.RTCPeerConnection = this.origRTCPeerConnection;
+    if (this.origWebkitRTCPeerConnection) g.webkitRTCPeerConnection = this.origWebkitRTCPeerConnection;
+    if (this.origWebTransport) g.WebTransport = this.origWebTransport;
+    if (this.origSharedWorker) g.SharedWorker = this.origSharedWorker;
     this.active = false;
   }
 
@@ -502,6 +561,32 @@ export class GhostWireEgressFirewall {
         const verdict = this.evaluate('webrtc', target);
         results.push({ vector: 'webrtc', attackName: 'WebRTC STUN/ICE Clearnet IP Leak', target, blocked: !verdict.allowed, detail: verdict.reason });
       }
+    }
+
+    // Probe 8 (v2.0): Plaintext ws:// downgrade attempt on Nym gateway port 9001
+    {
+      const target = 'ws://185.100.86.112:9001/';
+      const verdict = this.evaluate('websocket', target);
+      results.push({
+        vector: 'websocket',
+        attackName: 'Plaintext ws:// TLS Downgrade (:9001)',
+        target,
+        blocked: !verdict.allowed,
+        detail: verdict.reason,
+      });
+    }
+
+    // Probe 9 (v2.0): WebTransport QUIC clearnet bypass
+    {
+      const target = 'https://quic-tracker.clearnet.invalid/';
+      const verdict = this.evaluate('webtransport', target);
+      results.push({
+        vector: 'webtransport',
+        attackName: 'WebTransport HTTP/3 QUIC Bypass',
+        target,
+        blocked: !verdict.allowed,
+        detail: verdict.reason,
+      });
     }
 
     return results;

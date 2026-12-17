@@ -49,6 +49,10 @@ export function subscribeBnbNewHeadsOverMixnet(
   targetHeads = 3,
   timeoutMs = 35_000
 ): Promise<MixWsStreamResult> {
+  const parsed = new URL(wssUrl);
+  if (parsed.protocol !== 'wss:') {
+    return Promise.reject(new Error(`[GhostWire Fail-Closed] Refusing non-TLS MixWebSocket URL: ${wssUrl}`));
+  }
   return new Promise((resolve, reject) => {
     const started = performance.now();
     let connectMs = 0;

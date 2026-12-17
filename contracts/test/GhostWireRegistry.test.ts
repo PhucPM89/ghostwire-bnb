@@ -4,6 +4,7 @@ import { ethers } from 'hardhat';
 const ATTESTATION_TYPES = {
   RoutingAttestation: [
     { name: 'auditor', type: 'address' },
+    { name: 'expectedSubmitter', type: 'address' },
     { name: 'nonce', type: 'uint256' },
     { name: 'challengeBlockNumber', type: 'uint256' },
     { name: 'challengeBlockHash', type: 'bytes32' },
@@ -17,7 +18,7 @@ const ATTESTATION_TYPES = {
   ],
 };
 
-describe('GhostWireRegistry v1.1 — Audit-Hardened Adversarial Security & EIP-712 Tests', () => {
+describe('GhostWireRegistry v2.0 — Red-Team Hardened Adversarial Security & EIP-712 Tests', () => {
   async function deployFixture() {
     const [deployer, auditor, relayer, recipient, attacker] = await ethers.getSigners();
     const Factory = await ethers.getContractFactory('GhostWireRegistry');
@@ -28,7 +29,7 @@ describe('GhostWireRegistry v1.1 — Audit-Hardened Adversarial Security & EIP-7
 
     const domain = {
       name: 'GhostWireRegistry',
-      version: '1',
+      version: '2',
       chainId,
       verifyingContract: addr,
     };
@@ -36,16 +37,23 @@ describe('GhostWireRegistry v1.1 — Audit-Hardened Adversarial Security & EIP-7
     return { registry, addr, domain, deployer, auditor, relayer, recipient, attacker };
   }
 
-  async function buildValidAttestation(registry: any, auditorAddr: string, tag = 'session-1') {
+  async function buildValidAttestation(
+    registry: any,
+    auditorAddr: string,
+    tag = 'session-1',
+    expectedSubmitter: string = ethers.ZeroAddress
+  ) {
     const [challengeBlockNumber, challengeBlockHash] = await registry.getLiveChallenge();
     const nonce = await registry.auditorNonce(auditorAddr);
+    const salt = ethers.hexlify(ethers.randomBytes(32));
     return {
       auditor: auditorAddr,
+      expectedSubmitter,
       nonce,
       challengeBlockNumber,
       challengeBlockHash,
-      clearnetIpHash: ethers.keccak256(ethers.toUtf8Bytes('117.5.146.238')),
-      exitIpHash: ethers.keccak256(ethers.toUtf8Bytes('185.100.86.122')),
+      clearnetIpHash: ethers.keccak256(ethers.solidityPacked(['bytes32', 'string'], [salt, '203.0.113.10'])),
+      exitIpHash: ethers.keccak256(ethers.solidityPacked(['bytes32', 'string'], [salt, '185.100.86.122'])),
       nymNodeId: 2909,
       flowCount: 4,
       leakCount: 0,
@@ -54,9 +62,9 @@ describe('GhostWireRegistry v1.1 — Audit-Hardened Adversarial Security & EIP-7
     };
   }
 
-  it('1. Records a valid EIP-712 Nym Mixnet Routing Attestation with sequential nonce binding', async () => {
+  it('1. Records a valid EIP-712 Nym Mixnet Routing Attestation with sequential nonce & submitter binding', async () => {
     const { registry, domain, auditor, relayer } = await deployFixture();
-    const input = await buildValidAttestation(registry, auditor.address, 'live-session-1');
+    const input = await buildValidAttestation(registry, auditor.address, 'live-session-1', relayer.address);
     const sig = await auditor.signTypedData(domain, ATTESTATION_TYPES, input);
 
     const tx = await registry.connect(relayer).recordRoutingAttestation(input, sig);
@@ -77,7 +85,7 @@ describe('GhostWireRegistry v1.1 — Audit-Hardened Adversarial Security & EIP-7
     input.nonce = 99n;
     const sig = await auditor.signTypedData(domain, ATTESTATION_TYPES, input);
 
-    await expect(registry.recordRoutingAttestation(input, sig)).to.be.revertedWithCustomError(
+    await expect(registry.connect(auditor).recordRoutingAttestation(input, sig)).to.be.revertedWithCustomError(
       registry,
       'InvalidNonce'
     );
@@ -89,7 +97,7 @@ describe('GhostWireRegistry v1.1 — Audit-Hardened Adversarial Security & EIP-7
     input.leakCount = 1;
     const sig = await auditor.signTypedData(domain, ATTESTATION_TYPES, input);
 
-    await expect(registry.recordRoutingAttestation(input, sig)).to.be.revertedWithCustomError(
+    await expect(registry.connect(auditor).recordRoutingAttestation(input, sig)).to.be.revertedWithCustomError(
       registry,
       'ClearnetLeakDetected'
     );
@@ -101,7 +109,7 @@ describe('GhostWireRegistry v1.1 — Audit-Hardened Adversarial Security & EIP-7
     input.exitIpHash = input.clearnetIpHash;
     const sig = await auditor.signTypedData(domain, ATTESTATION_TYPES, input);
 
-    await expect(registry.recordRoutingAttestation(input, sig)).to.be.revertedWithCustomError(
+    await expect(registry.connect(auditor).recordRoutingAttestation(input, sig)).to.be.revertedWithCustomError(
       registry,
       'IdenticalOrZeroIpHash'
     );
@@ -112,7 +120,7 @@ describe('GhostWireRegistry v1.1 — Audit-Hardened Adversarial Security & EIP-7
     const input = await buildValidAttestation(registry, auditor.address, 'forged-sig');
     const forgedSig = await attacker.signTypedData(domain, ATTESTATION_TYPES, input);
 
-    await expect(registry.recordRoutingAttestation(input, forgedSig)).to.be.revertedWithCustomError(
+    await expect(registry.connect(auditor).recordRoutingAttestation(input, forgedSig)).to.be.revertedWithCustomError(
       registry,
       'InvalidSignature'
     );
@@ -122,11 +130,11 @@ describe('GhostWireRegistry v1.1 — Audit-Hardened Adversarial Security & EIP-7
     const { registry, domain, auditor } = await deployFixture();
     const input1 = await buildValidAttestation(registry, auditor.address, 'replay-test');
     const sig1 = await auditor.signTypedData(domain, ATTESTATION_TYPES, input1);
-    await registry.recordRoutingAttestation(input1, sig1);
+    await registry.connect(auditor).recordRoutingAttestation(input1, sig1);
 
     const input2 = await buildValidAttestation(registry, auditor.address, 'replay-test');
     const sig2 = await auditor.signTypedData(domain, ATTESTATION_TYPES, input2);
-    await expect(registry.recordRoutingAttestation(input2, sig2)).to.be.revertedWithCustomError(
+    await expect(registry.connect(auditor).recordRoutingAttestation(input2, sig2)).to.be.revertedWithCustomError(
       registry,
       'TranscriptAlreadyRecorded'
     );
@@ -138,7 +146,7 @@ describe('GhostWireRegistry v1.1 — Audit-Hardened Adversarial Security & EIP-7
     input.challengeBlockHash = ethers.keccak256(ethers.toUtf8Bytes('fake-block'));
     const sig = await auditor.signTypedData(domain, ATTESTATION_TYPES, input);
 
-    await expect(registry.recordRoutingAttestation(input, sig)).to.be.revertedWithCustomError(
+    await expect(registry.connect(auditor).recordRoutingAttestation(input, sig)).to.be.revertedWithCustomError(
       registry,
       'ChallengeBlockHashMismatch'
     );
@@ -149,7 +157,7 @@ describe('GhostWireRegistry v1.1 — Audit-Hardened Adversarial Security & EIP-7
     const lowFlow = await buildValidAttestation(registry, auditor.address, 'low-flow');
     lowFlow.flowCount = 2;
     const sig1 = await auditor.signTypedData(domain, ATTESTATION_TYPES, lowFlow);
-    await expect(registry.recordRoutingAttestation(lowFlow, sig1)).to.be.revertedWithCustomError(
+    await expect(registry.connect(auditor).recordRoutingAttestation(lowFlow, sig1)).to.be.revertedWithCustomError(
       registry,
       'InsufficientFlowCoverage'
     );
@@ -157,7 +165,7 @@ describe('GhostWireRegistry v1.1 — Audit-Hardened Adversarial Security & EIP-7
     const lowK = await buildValidAttestation(registry, auditor.address, 'low-k');
     lowK.kAnonymity = 1;
     const sig2 = await auditor.signTypedData(domain, ATTESTATION_TYPES, lowK);
-    await expect(registry.recordRoutingAttestation(lowK, sig2)).to.be.revertedWithCustomError(
+    await expect(registry.connect(auditor).recordRoutingAttestation(lowK, sig2)).to.be.revertedWithCustomError(
       registry,
       'InsufficientKAnonymity'
     );
@@ -183,5 +191,41 @@ describe('GhostWireRegistry v1.1 — Audit-Hardened Adversarial Security & EIP-7
     const after = await ethers.provider.getBalance(recipient.address);
     expect(after - before).to.equal(amount);
     expect(await registry.splitTransferCount()).to.equal(1n);
+  });
+
+  it('11. [Red-Team v2.0] Rejects mempool front-running when expectedSubmitter != msg.sender', async () => {
+    const { registry, domain, auditor, relayer, attacker } = await deployFixture();
+    const input = await buildValidAttestation(registry, auditor.address, 'submitter-bound', relayer.address);
+    const sig = await auditor.signTypedData(domain, ATTESTATION_TYPES, input);
+
+    await expect(
+      registry.connect(attacker).recordRoutingAttestation(input, sig)
+    ).to.be.revertedWithCustomError(registry, 'UnauthorizedSubmitter');
+
+    await registry.connect(relayer).recordRoutingAttestation(input, sig);
+    expect(await registry.attestationCount()).to.equal(1n);
+  });
+
+  it('12. [Red-Team v2.0] getAttestationsByAuditor() resists global feed eviction griefing', async () => {
+    const { registry, domain, auditor, attacker } = await deployFixture();
+    const auditorInput = await buildValidAttestation(registry, auditor.address, 'legit-auditor-proof', auditor.address);
+    const auditorSig = await auditor.signTypedData(domain, ATTESTATION_TYPES, auditorInput);
+    await registry.connect(auditor).recordRoutingAttestation(auditorInput, auditorSig);
+
+    // Attacker spams 3 attestations to try to push auditor out of getRecentAttestations(2)
+    for (let i = 0; i < 3; i++) {
+      const spam = await buildValidAttestation(registry, attacker.address, `spam-${i}`, attacker.address);
+      const spamSig = await attacker.signTypedData(domain, ATTESTATION_TYPES, spam);
+      await registry.connect(attacker).recordRoutingAttestation(spam, spamSig);
+    }
+
+    const recent2 = await registry.getRecentAttestations(2);
+    expect(recent2.every((r: any) => r.auditor === attacker.address)).to.equal(true);
+
+    // Per-auditor query still returns the legitimate auditor's attestation!
+    const byAuditor = await registry.getAttestationsByAuditor(auditor.address, 5);
+    expect(byAuditor.length).to.equal(1);
+    expect(byAuditor[0].auditor).to.equal(auditor.address);
+    expect(byAuditor[0].transcriptHash).to.equal(auditorInput.transcriptHash);
   });
 });

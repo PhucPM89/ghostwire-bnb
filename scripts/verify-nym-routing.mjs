@@ -27,9 +27,14 @@ const REGISTRY_ABI = [
   'function auditorNonce(address) external view returns (uint256)',
   'function attestationCount() external view returns (uint256)',
   'function splitTransferCount() external view returns (uint256)',
-  'function recordRoutingAttestation((address auditor,uint256 nonce,uint256 challengeBlockNumber,bytes32 challengeBlockHash,bytes32 clearnetIpHash,bytes32 exitIpHash,uint32 nymNodeId,uint8 flowCount,uint8 leakCount,uint8 kAnonymity,bytes32 transcriptHash) input, bytes signature) external returns (uint256)',
+  'function recordRoutingAttestation((address auditor,address expectedSubmitter,uint256 nonce,uint256 challengeBlockNumber,bytes32 challengeBlockHash,bytes32 clearnetIpHash,bytes32 exitIpHash,uint32 nymNodeId,uint8 flowCount,uint8 leakCount,uint8 kAnonymity,bytes32 transcriptHash) input, bytes signature) external returns (uint256)',
   'function sendPrivateSplitTransfer(address payable recipient, bytes32 sessionTag) external payable returns (uint256)',
 ];
+
+function redactIp(ip) {
+  const parts = String(ip || '').trim().split('.');
+  return parts.length === 4 ? `${parts[0]}.${parts[1]}.x.x (redacted)` : 'redacted';
+}
 
 async function rpcPost(fetchFn, url, payload, constantEnvelopeBytes = 0) {
   const body = constantEnvelopeBytes > 0 ? padJsonRpcPayload(payload, constantEnvelopeBytes) : JSON.stringify(payload);
@@ -114,15 +119,22 @@ async function main() {
   });
   const dirJson = await dirRes.json();
   const nymDirectoryNodes = dirJson.data ?? [];
+  // Red-Team v2.0: Only allowlist bonded declared_role.entry === true gateways (IPs + validated FQDNs for TLS SNI)
   const verifiedGatewayHosts = [];
+  const fqdnRe = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/;
   for (const n of nymDirectoryNodes) {
-    const h = n.description?.host_information?.hostname;
-    if (h) verifiedGatewayHosts.push(h);
+    if (n.description?.declared_role?.entry !== true) continue;
+    const h = n.description?.host_information?.hostname?.trim().toLowerCase() ?? '';
+    if (h && fqdnRe.test(h) && !h.includes('bnbchain') && !h.includes('publicnode') && !h.includes('drpc')) {
+      verifiedGatewayHosts.push(h);
+    }
     for (const ip of n.description?.host_information?.ip_address ?? []) {
-      verifiedGatewayHosts.push(ip);
+      if (typeof ip === 'string' && /^(\d{1,3}\.){3}\d{1,3}$/.test(ip.trim())) {
+        verifiedGatewayHosts.push(ip.trim());
+      }
     }
   }
-  console.log(`Synced live Nym validator directory: ${nymDirectoryNodes.length} active nodes (${verifiedGatewayHosts.length} verified gateway hosts/IPs)`);
+  console.log(`Synced live Nym validator directory: ${nymDirectoryNodes.length} active nodes (${verifiedGatewayHosts.length} bonded entry-gateway IPs)`);
 
   const client = createGhostWireProvider({
     chain: 'bsc-testnet',
@@ -143,9 +155,11 @@ async function main() {
   const multiEchoConsensus = okMixEchoes.length >= 2 && uniqueMixIps.size === 1;
   console.log('Mixnet Exit IP:', mixnetExitIp, mixnetEchoes.map((e) => `${e.provider}:${e.ip}(${e.latencyMs}ms)`));
 
-  // Cross-match Exit IP against the live validator.nymtech.net snapshot (ZERO post-boot clearnet sockets!)
-  const foundNode = nymDirectoryNodes.find((n) =>
-    n.description?.host_information?.ip_address?.includes(mixnetExitIp)
+  // Cross-match Exit IP against bonded Exit IPR nodes in live validator.nymtech.net snapshot (ZERO post-boot clearnet sockets!)
+  const foundNode = nymDirectoryNodes.find(
+    (n) =>
+      n.description?.declared_role?.exit_ipr === true &&
+      n.description?.host_information?.ip_address?.includes(mixnetExitIp)
   );
   const nymDirectoryMatch = foundNode
     ? {
@@ -190,19 +204,19 @@ async function main() {
   ]);
   console.log('mixDNS over 5-hop Nym Mixnet (uncached):', dnsResolutions);
 
-  // Flow 1: BSC Testnet block + live GhostWireRegistry challenge
-  const mFlow1 = await rpcPost(mixFetch, bscTestRpc, { jsonrpc: '2.0', id: 11, method: 'eth_blockNumber', params: [] }, 1536);
+  // Flow 1: BSC Testnet block + live GhostWireRegistry challenge (2048B constant envelope)
+  const mFlow1 = await rpcPost(mixFetch, bscTestRpc, { jsonrpc: '2.0', id: 11, method: 'eth_blockNumber', params: [] }, 2048);
   const bscTestBlock = parseInt(mFlow1.json.result, 16);
 
-  // Flow 2: Epoch-Pinned k=8 Anonymous Decoy Ring Balance Read (1536B Constant Envelope)
+  // Flow 2: Epoch-Pinned k=8 Anonymous Decoy Ring Balance Read (2048B Constant Envelope)
   const kAnonBal = await client.getKAnonymousBalance(auditorTarget);
 
   // Flow 3: BSC Mainnet (Chain 56) live block over Nym Mixnet
-  const mFlow3 = await rpcPost(mixFetch, bscMainRpc, { jsonrpc: '2.0', id: 13, method: 'eth_blockNumber', params: [] }, 1536);
+  const mFlow3 = await rpcPost(mixFetch, bscMainRpc, { jsonrpc: '2.0', id: 13, method: 'eth_blockNumber', params: [] }, 2048);
   const bscMainBlock = parseInt(mFlow3.json.result, 16);
 
   // Flow 4: opBNB Mainnet (Chain 204) live block over Nym Mixnet
-  const mFlow4 = await rpcPost(mixFetch, opBnbRpc, { jsonrpc: '2.0', id: 14, method: 'eth_blockNumber', params: [] }, 1536);
+  const mFlow4 = await rpcPost(mixFetch, opBnbRpc, { jsonrpc: '2.0', id: 14, method: 'eth_blockNumber', params: [] }, 2048);
   const opBnbBlock = parseInt(mFlow4.json.result, 16);
 
   // Flow 6 (v1.3 Tri-Transport): MixWebSocket live BSC Testnet eth_subscribe("newHeads")!
@@ -212,7 +226,8 @@ async function main() {
   const postBootSocketsBeforeTx = sockets.length - socketsAfterBoot;
   console.log('Post-bootstrap unauthorized clearnet TCP sockets (reads):', postBootSocketsBeforeTx);
 
-  // Run 7-Vector Firewall Red-Team Gauntlet (strictly pinned to live synced Nym gateway hosts!)
+  // Run 9-Vector Firewall Red-Team Gauntlet (strictly pinned to live bonded Nym entry gateway IPs!)
+  // Red-Team v2.0: Keep firewall ARMED through Phase 5 (never disarm before on-chain broadcast)!
   const fw = new GhostWireEgressFirewall({
     allowNymBootstrapExceptions: true,
     allowSameOrigin: false,
@@ -220,7 +235,6 @@ async function main() {
   });
   fw.install();
   const redTeamProbes = await fw.runRedTeamGauntlet();
-  fw.uninstall();
 
   const intersectionDefense = simulateIntersectionAttack(auditorTarget, 8, 10);
 
@@ -230,17 +244,24 @@ async function main() {
   let splitTransferTx = prevProof?.splitTransferTx;
 
   if (privKey) {
-    console.log('\n=== PHASE 5: REAL SIGNED BSC TESTNET TXS BROADCAST OVER 5-HOP NYM MIXNET (SPLIT-CIRCUIT) ===');
+    // Red-Team v2.0 Fail-Closed: ABORT attestation if exit IP did NOT match a live bonded Nym Exit IPR!
+    if (!nymDirectoryMatch.matched || !nymDirectoryMatch.nodeId) {
+      throw new Error(`FAIL-CLOSED: Observed exit IP ${mixnetExitIp} did NOT match an active Nym Exit IPR in validator.nymtech.net — aborting attestation!`);
+    }
+
+    console.log('\n=== PHASE 5: REAL SIGNED BSC TESTNET TXS BROADCAST OVER 5-HOP NYM MIXNET (SPLIT-CIRCUIT, FIREWALL ARMED) ===');
     const wallet = new ethers.Wallet(privKey);
     const readRegistry = new ethers.Contract(registryAddr, REGISTRY_ABI, client.getReadProvider());
     const [challengeBlockNumber, challengeBlockHash] = await readRegistry.getLiveChallenge();
     const auditorNonce = await readRegistry.auditorNonce(wallet.address);
 
-    const clearnetIpHash = ethers.keccak256(ethers.toUtf8Bytes(clearnetIp));
-    const exitIpHash = ethers.keccak256(ethers.toUtf8Bytes(mixnetExitIp));
+    // Red-Team v2.0: 32-byte per-session CSPRNG salt defeats IPv4 2^32 rainbow-table reversal!
+    const ipCommitmentSalt = ethers.hexlify(ethers.randomBytes(32));
+    const clearnetIpHash = ethers.keccak256(ethers.solidityPacked(['bytes32', 'string'], [ipCommitmentSalt, clearnetIp]));
+    const exitIpHash = ethers.keccak256(ethers.solidityPacked(['bytes32', 'string'], [ipCommitmentSalt, mixnetExitIp]));
     const transcriptPayload = JSON.stringify({
-      clearnetIp,
-      mixnetExitIp,
+      clearnetIpHash,
+      exitIpHash,
       nymNodeId: nymDirectoryMatch.nodeId,
       bscTestBlock,
       bscMainBlock,
@@ -252,13 +273,14 @@ async function main() {
 
     const attInput = {
       auditor: wallet.address,
+      expectedSubmitter: wallet.address,
       nonce: auditorNonce,
       challengeBlockNumber,
       challengeBlockHash,
       clearnetIpHash,
       exitIpHash,
-      nymNodeId: nymDirectoryMatch.nodeId || 2909,
-      flowCount: 4,
+      nymNodeId: nymDirectoryMatch.nodeId,
+      flowCount: 6,
       leakCount: postBootSocketsBeforeTx,
       kAnonymity: 8,
       transcriptHash,
@@ -266,7 +288,7 @@ async function main() {
 
     const domain = {
       name: 'GhostWireRegistry',
-      version: '1',
+      version: '2',
       chainId: 97,
       verifyingContract: registryAddr,
     };
@@ -292,8 +314,8 @@ async function main() {
     }
     console.log('Attestation mined in block:', attReceipt?.blockNumber, 'status:', attReceipt?.status);
 
-    // Also execute a real Split-Circuit BNB transfer (0.0005 tBNB) via Nym Mixnet!
-    const sessionTag = ethers.keccak256(ethers.toUtf8Bytes(`ghostwire-split-${Date.now()}`));
+    // Also execute a real Split-Circuit BNB transfer (0.0005 tBNB) via Nym Mixnet with 32-byte CSPRNG sessionTag!
+    const sessionTag = ethers.hexlify(ethers.randomBytes(32));
     const transferData = iface.encodeFunctionData('sendPrivateSplitTransfer', [wallet.address, sessionTag]);
     const xferBroadcast = await client.sendSplitCircuitTransaction(wallet, {
       to: registryAddr,
@@ -318,6 +340,8 @@ async function main() {
     };
     splitTransferTx = xferBroadcast;
   }
+
+  fw.uninstall();
 
   const finalPostBootSockets = sockets.length - socketsAfterBoot;
   console.log('\n=== FINAL POST-BOOTSTRAP UNAUTHORIZED CLEARNET SOCKETS ===', finalPostBootSockets);
@@ -393,7 +417,7 @@ async function main() {
 
   const report = {
     generatedAtIso: new Date().toISOString(),
-    sdkVersion: '1.3.0',
+    sdkVersion: '2.0.0',
     runtime: `Node.js ${process.version} + @nymproject/mix-fetch@3.1.2 + mix-dns@0.3.7 + mix-websocket@0.3.7`,
     tunnelBootMs: boot.bootMs,
     outboundFlows: [
@@ -455,9 +479,9 @@ async function main() {
       },
     ],
     ipComparison: {
-      clearnetEchoes,
+      clearnetEchoes: clearnetEchoes.map((e) => ({ ...e, ip: e.ip ? redactIp(e.ip) : null })),
       mixnetEchoes,
-      clearnetIp,
+      clearnetIp: redactIp(clearnetIp),
       mixnetExitIp,
       ipChanged: clearnetIp !== mixnetExitIp && mixnetExitIp !== 'unknown',
       multiEchoConsensus,

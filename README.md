@@ -1,25 +1,25 @@
-# GhostWire v1.3 — Tri-Transport Smolmix (`mixFetch` + `mixDNS` + `MixWebSocket`), Zero-RPC CSP & k-Anonymous Split-Circuit Nym Mixnet Engine for BNB Chain
+# GhostWire v2.0 — Red-Team Hardened Tri-Transport Smolmix (`mixFetch` + `mixDNS` + `MixWebSocket`), Zero-RPC CSP & k-Anonymous Split-Circuit Nym Mixnet Engine for BNB Chain
 
 Built for **BNB Chain Privacy Hackathon — Track: Nym (Network Privacy for Wallets, Apps and Agents, `$10,000 USD`)**.
 
 > **Live App:** https://ghostwire-bnb.vercel.app
 > **Full 4-Part Nym Routing Report (Real Measured Live Data):** [`ROUTING_REPORT.md`](./ROUTING_REPORT.md)
-> **BSC Testnet Contract (`GhostWireRegistry v1.1`, Sourcify Exact-Match):** [`0xF1EDf8400391f5D3B6164d020F33BF02e4350f41`](https://testnet.bscscan.com/address/0xF1EDf8400391f5D3B6164d020F33BF02e4350f41) ([Sourcify Exact-Match](https://repo.sourcify.dev/97/0xF1EDf8400391f5D3B6164d020F33BF02e4350f41))
+> **BSC Testnet Contract (`GhostWireRegistry v2.0`, Sourcify Exact-Match):** [`0xc76F3D088f6De86eC0E565E4e290E134a17173D2`](https://testnet.bscscan.com/address/0xc76F3D088f6De86eC0E565E4e290E134a17173D2) ([Sourcify Exact-Match](https://repo.sourcify.dev/97/0xc76F3D088f6De86eC0E565E4e290E134a17173D2))
 
 ---
 
 ## Why GhostWire Exists (First-Principles Network Privacy on BNB Chain)
 
-Wrapping a BSC JSON-RPC URL in `mixFetch()` hides your IP from a single RPC endpoint, **but leaves 3 critical network-metadata failure modes completely unsolved**:
+Wrapping a BSC JSON-RPC URL in `mixFetch()` hides your IP from a single RPC endpoint, **but leaves 4 critical network-metadata failure modes completely unsolved**:
 
-1. **RPC Portfolio Clustering & Repeated-Session Intersection Attacks:** Querying `eth_getBalance(A)` naked—or even with naive random decoys—lets a hostile BSC RPC provider isolate your real wallet in just 2 wallet refreshes (`Batch_1 ∩ Batch_2 = {A}`).
-   - **GhostWire Solution:** **Persistent Epoch-Pinned `k`-Anonymous Decoy Rings** (`keccak256(localSalt || epochId || target)`, persisted in browser `localStorage` per epoch) emitted in fresh unbiased Fisher-Yates order with **1536B Constant-Envelope payload padding** (`log2(k)` entropy preserved across infinite refreshes, zero HTTP size side-channel between single calls and `k=8` batches) + **Split-Circuit Execution** (`Read Pool A: publicnode.com` ≠ `Air-Gapped Offline Signing` ≠ `Poisson-Delayed Broadcast Pool B: drpc.org`).
-2. **Browser Side-Channel Clearnet Leaks & Trojan Gateway Spoofing:** Patching only `window.fetch` leaves `XMLHttpRequest`, `WebSocket`, `navigator.sendBeacon`, `EventSource`, `RTCPeerConnection` (WebRTC STUN IP leak!), and Trojan `:9001` WebSocket endpoints open to silent clearnet exfiltration.
-   - **GhostWire Solution:** **Zero-RPC Fail-Closed Browser CSP** (`connect-src 'self' https://validator.nymtech.net wss: blob: data:` — zero clearnet BSC RPC hosts permitted!) + **7-Vector Fail-Closed Browser Egress Firewall** (kept ARMED before, during & after `setupMixTunnel()`) + live **Nym Entry Gateway Host Sync** from `validator.nymtech.net` (`905` active Nym nodes / `1,717` verified hosts) + **Node.js `diagnostics_channel` (`net.client.socket`) Kernel Socket Auditor** (`0` unauthorized post-bootstrap sockets!).
+1. **RPC Portfolio Clustering & Repeated-Session Intersection Attacks:** Querying `eth_getBalance(A)` or `eth_getTransactionCount(A)` naked—or even with naive random decoys or contract-heavy pools—lets a hostile BSC RPC provider isolate your real wallet in 1–2 refreshes (`Batch_1 ∩ Batch_2 = {A}` or `eth_getCode != 0x`).
+   - **GhostWire Solution:** **Persistent Epoch-Pinned Pure-EOA `k`-Anonymous Decoy Rings** (`24` genuine BSC EOAs, zero system/ERC-20 contracts) covering BOTH `eth_getBalance` AND `eth_getTransactionCount`, emitted in unbiased Fisher-Yates order with **2048B UTF-8 Constant-Envelope payload padding** + **Strictly Disjoint Split-Circuit Execution** (`Read Pool A` ∩ `Broadcast Pool B` = ∅ across all 3 BNB networks, fail-closed constructor check).
+2. **Browser Side-Channel Clearnet Leaks, Synchronous Arming Race & TLS Downgrades:** Patching only `window.fetch` or arming asynchronously after a 20s directory fetch leaves `XMLHttpRequest`, plaintext `ws://`, `WebSocket`, `navigator.sendBeacon`, `EventSource`, `RTCPeerConnection` / `webkitRTCPeerConnection`, `WebTransport`, `SharedWorker`, and Trojan `:9001` endpoints open.
+   - **GhostWire Solution:** **Zero-RPC Fail-Closed Browser CSP** (no `'unsafe-eval'`, zero clearnet BSC RPC hosts!) + **Synchronously-Armed 9-Vector Fail-Closed Browser Egress Firewall** (`wss://` TLS-only, `forceTls: true`, bonded `declared_role.entry === true` gateways) + **100% Local In-RAM Exit IP Directory Matching** (HTTP 400 privacy guard on `?ip=...` kills Real-IP ↔ Exit-IP backend log correlation!) + **Node.js `diagnostics_channel` (`net.client.socket`) Kernel Socket Auditor** (`0` unauthorized post-bootstrap sockets!).
 3. **HTTP-Only `mixFetch` Blind Spots (ISP DNS Leakage & Blocked Real-Time Subscriptions):** HTTP-only RPC proxies still leak DNS queries to the user's ISP/router and cannot stream real-time BSC `eth_subscribe("newHeads")` over the mixnet.
-   - **GhostWire Solution:** **Full Tri-Transport Smolmix Stack** (`@nymproject/mix-fetch@3.1.2` + `@nymproject/mix-dns@0.3.7` + `@nymproject/mix-websocket@0.3.7`) sharing ONE Zero-RPC CSP browser worker — resolving BSC RPC hostnames over Nym (`mixDNS`), streaming live BSC `newHeads` blocks over 5-hop Sphinx (`MixWebSocket`), while clearnet `new WebSocket('wss://bsc-testnet-rpc.publicnode.com')` is **HARD-BLOCKED** by our 7-Vector Firewall!
-4. **Unverifiable "Trust-Me-Bro" Routing Screenshots:** Self-reported IP screenshots prove nothing.
-   - **GhostWire Solution:** **3-Service Unowned Multi-Echo Consensus** (`api4.ipify.org`, `ipv4.icanhazip.com`, `checkip.amazonaws.com`) cross-matched live against `validator.nymtech.net/api/v1/nym-nodes/described` (`Node #2836`, `FR`, `Ed25519: FEhajMjkg12Jn1cxPFxsa5eCqVXEW9ig6Gsg3Hs8ExTp`), anchored to a fresh BSC `blockhash` (`<= 256` blocks) and recorded on-chain via **EIP-712 `GhostWireRegistry.sol`** broadcast over the 5-hop Nym Mixnet!
+   - **GhostWire Solution:** **Full Tri-Transport Smolmix Stack** (`@nymproject/mix-fetch@3.1.2` + `@nymproject/mix-dns@0.3.7` + `@nymproject/mix-websocket@0.3.7`) sharing ONE Zero-RPC CSP browser worker — resolving BSC RPC hostnames over Nym (`mixDNS`), streaming live BSC `newHeads` blocks over 5-hop Sphinx (`MixWebSocket`), while clearnet `new WebSocket('wss://bsc-testnet-rpc.publicnode.com')` is **HARD-BLOCKED**!
+4. **Unverifiable "Trust-Me-Bro" Routing Screenshots & Front-Runnable Attestations:** Self-reported IP screenshots prove nothing, and raw unsalted IPv4 hashes are reversible in `$2^{32}$` brute force.
+   - **GhostWire Solution:** **3-Service Unowned Multi-Echo Consensus** cross-matched live against `declared_role.exit_ipr === true` nodes in `validator.nymtech.net` (`Node #2918`, `FI`), committed with **32-byte per-session CSPRNG salted IP hashes**, anchored to a fresh BSC `blockhash` (`<= 256` blocks), bound to `expectedSubmitter` (anti-front-run) + indexed `getAttestationsByAuditor()` (anti-eviction griefing) in **EIP-712 v2 `GhostWireRegistry.sol`**!
 
 ---
 
@@ -27,12 +27,12 @@ Wrapping a BSC JSON-RPC URL in `mixFetch()` hides your IP from a single RPC endp
 
 | Artifact | Live Proof / Hash |
 |---|---|
-| **Clearnet IP vs Nym 5-Hop Exit IP (3/3 Echoes)** | `117.5.146.238` → **`193.70.87.192`** (**Verified Nym Node `#2836` (`FR`)**) |
-| **Post-Bootstrap Unauthorized Clearnet Sockets** | **`0`** (verified via Node.js `diagnostics_channel` `net.client.socket`) |
-| **`GhostWireRegistry v1.1` (Sourcify Exact-Match)** | [`0xF1EDf8400391f5D3B6164d020F33BF02e4350f41`](https://testnet.bscscan.com/address/0xF1EDf8400391f5D3B6164d020F33BF02e4350f41) |
-| **EIP-712 Routing Attestation TX (Broadcast via Nym → Pool B)** | [`0x22cae52c04ea518c93b790ce6413033db19897f01521fe75ff7f385297f8b12e`](https://testnet.bscscan.com/tx/0x22cae52c04ea518c93b790ce6413033db19897f01521fe75ff7f385297f8b12e) (`status: 1`, block `#148888858`) |
-| **Split-Circuit Private BNB Transfer TX (Broadcast via Nym → Pool B)** | [`0x91cc563fecfe2b629b035fbcf991b4f88ae5eb86aefbacdfa0ffe48c79006d6d`](https://testnet.bscscan.com/tx/0x91cc563fecfe2b629b035fbcf991b4f88ae5eb86aefbacdfa0ffe48c79006d6d) (`status: 1`, `872 ms`) |
-| **Pre-Deploy Security Audit** | **5 real vulnerabilities patched** (`HIGH-1` Trojan Gateway Spoof, `HIGH-2` EIP-712 Nonce Binding, `MED-3` Exact Origin/Path Lock, `MED-4` Fork-Safe Domain Separator & `receive()` Guard, `MED-5` Salt/Unbiased Shuffle) — **10/10 Hardhat + 3/3 SDK tests PASS** |
+| **Clearnet IP vs Nym 5-Hop Exit IP (3/3 Echoes)** | `117.5.x.x (redacted)` → **`185.100.86.130`** (**Verified Nym Exit IPR Node `#2918` (`FI`)**) |
+| **Post-Bootstrap Unauthorized Clearnet Sockets** | **`0`** (verified via Node.js `diagnostics_channel` `net.client.socket` while 9-Vector Firewall stayed ARMED) |
+| **`GhostWireRegistry v2.0` (Sourcify Exact-Match)** | [`0xc76F3D088f6De86eC0E565E4e290E134a17173D2`](https://testnet.bscscan.com/address/0xc76F3D088f6De86eC0E565E4e290E134a17173D2) |
+| **EIP-712 v2 Routing Attestation TX (Broadcast via Nym → Pool B)** | [`0x7e6c4076d4e397454e2eb6c0fdbcf5a74003ba7dfcd5ae2279b21f7baf60eebb`](https://testnet.bscscan.com/tx/0x7e6c4076d4e397454e2eb6c0fdbcf5a74003ba7dfcd5ae2279b21f7baf60eebb) (`status: 1`, block `#149024590`) |
+| **Split-Circuit Private BNB Transfer TX (Broadcast via Nym → Pool B)** | [`0x40653122030f5408051fb54cecd547c5428dcfad48e43647ef8a4db6e30397ee`](https://testnet.bscscan.com/tx/0x40653122030f5408051fb54cecd547c5428dcfad48e43647ef8a4db6e30397ee) (`status: 1`, `1967 ms`) |
+| **Red-Team v2.0 Security Hardening** | **12/12 Hardhat + 4/4 SDK tests PASS** (Synchronous 9-Vector Firewall, Local RAM Exit Match, Pure-EOA Decoys, Strictly Disjoint Pools, `expectedSubmitter` Anti-Front-Run, `getAttestationsByAuditor` Anti-Griefing, 32-byte Salted IP Commitments, 2048B UTF-8 Padding) |
 
 ---
 

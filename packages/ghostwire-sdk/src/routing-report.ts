@@ -49,6 +49,7 @@ export interface RoutingReportData {
 export const GHOSTWIRE_EIP712_TYPES = {
   RoutingAttestation: [
     { name: 'auditor', type: 'address' },
+    { name: 'expectedSubmitter', type: 'address' },
     { name: 'nonce', type: 'uint256' },
     { name: 'challengeBlockNumber', type: 'uint256' },
     { name: 'challengeBlockHash', type: 'bytes32' },
@@ -62,22 +63,38 @@ export const GHOSTWIRE_EIP712_TYPES = {
   ],
 };
 
+function escMdCell(v: string): string {
+  return String(v ?? '')
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/\|/g, '\\|')
+    .replace(/`/g, "'");
+}
+
+export function redactClearnetIp(ip: string): string {
+  const parts = String(ip ?? '').trim().split('.');
+  if (parts.length === 4) {
+    return `${parts[0]}.${parts[1]}.x.x (redacted)`;
+  }
+  return 'redacted';
+}
+
 export function renderRoutingReportMarkdown(report: RoutingReportData): string {
   const flowRows = report.outboundFlows
     .map(
       (f) =>
-        `| ${f.flowName} | \`${f.destination}\` | **${f.transport}** | ${f.purpose} | ${f.exceptionJustification} |`
+        `| ${escMdCell(f.flowName)} | \`${escMdCell(f.destination)}\` | **${escMdCell(f.transport)}** | ${escMdCell(f.purpose)} | ${escMdCell(f.exceptionJustification)} |`
     )
     .join('\n');
 
   const latencyRows = report.latencyFlows
     .map(
       (l) =>
-        `| ${l.flowName} | ${l.chain} | \`${l.rpcMethod}\` | ${l.clearnetMs} ms | ${l.mixnetMs} ms | +${l.overheadMs} ms (${l.overheadRatio.toFixed(1)}x) | \`${l.verifiedResult}\` |`
+        `| ${escMdCell(l.flowName)} | ${escMdCell(l.chain)} | \`${escMdCell(l.rpcMethod)}\` | ${l.clearnetMs} ms | ${l.mixnetMs} ms | +${l.overheadMs} ms (${l.overheadRatio.toFixed(1)}x) | \`${escMdCell(l.verifiedResult)}\` |`
     )
     .join('\n');
 
   const node = report.ipComparison.nymDirectoryMatch;
+  const safeClearnet = redactClearnetIp(report.ipComparison.clearnetIp);
 
   return `# GhostWire — Nym Mixnet Routing Report (BNB Chain Privacy Hackathon)
 
@@ -99,7 +116,7 @@ ${flowRows}
 
 | Metric | Clearnet Baseline | Over Nym 5-Hop Sphinx Mixnet |
 |---|---|---|
-| **Observed Source IP** | \`${report.ipComparison.clearnetIp}\` | \`${report.ipComparison.mixnetExitIp}\` |
+| **Observed Source IP** | \`${safeClearnet}\` | \`${escMdCell(report.ipComparison.mixnetExitIp)}\` |
 | **IP Changed?** | — | **${report.ipComparison.ipChanged ? 'YES (VERIFIED)' : 'NO'}** |
 | **Multi-Echo Consensus** | ${report.ipComparison.clearnetEchoes.filter((e) => e.ok).length}/${report.ipComparison.clearnetEchoes.length} public echoes | ${report.ipComparison.mixnetEchoes.filter((e) => e.ok).length}/${report.ipComparison.mixnetEchoes.length} public echoes |
 | **Live \`validator.nymtech.net\` Match** | Not a Nym exit node | **${node.matched ? `VERIFIED — Node #${node.nodeId} (${node.hostname ? `${node.hostname}, ` : ''}${node.location || 'Global'})` : 'NOT MATCHED'}** |

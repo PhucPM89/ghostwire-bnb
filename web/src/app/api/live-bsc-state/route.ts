@@ -3,13 +3,15 @@ import { ethers } from 'ethers';
 
 export const dynamic = 'force-dynamic';
 
-const GHOSTWIRE_REGISTRY_ADDRESS = '0xF1EDf8400391f5D3B6164d020F33BF02e4350f41';
+const GHOSTWIRE_REGISTRY_ADDRESS = '0xc76F3D088f6De86eC0E565E4e290E134a17173D2';
+const PRIMARY_AUDITOR = '0xC98302d93a5F851bC31aFC75877432774B9938fF';
 
 const REGISTRY_ABI = [
   'function attestationCount() external view returns (uint256)',
   'function splitTransferCount() external view returns (uint256)',
   'function getLiveChallenge() external view returns (uint256 challengeBlockNumber, bytes32 challengeBlockHash)',
   'function getRecentAttestations(uint256 maxCount) external view returns (tuple(uint256 id,address auditor,address submitter,uint256 nonce,uint256 challengeBlockNumber,bytes32 challengeBlockHash,bytes32 clearnetIpHash,bytes32 exitIpHash,uint32 nymNodeId,uint8 flowCount,uint8 kAnonymity,bytes32 transcriptHash,uint64 recordedAt)[])',
+  'function getAttestationsByAuditor(address auditor, uint256 maxCount) external view returns (tuple(uint256 id,address auditor,address submitter,uint256 nonce,uint256 challengeBlockNumber,bytes32 challengeBlockHash,bytes32 clearnetIpHash,bytes32 exitIpHash,uint32 nymNodeId,uint8 flowCount,uint8 kAnonymity,bytes32 transcriptHash,uint64 recordedAt)[])',
 ];
 
 const RPCS = [
@@ -17,21 +19,30 @@ const RPCS = [
   'https://bsc-testnet.drpc.org',
 ];
 
+let cachedPayload: { ts: number; data: Record<string, unknown> } | null = null;
+const CACHE_TTL_MS = 15_000;
+
 export async function GET() {
+  if (cachedPayload && Date.now() - cachedPayload.ts < CACHE_TTL_MS) {
+    return NextResponse.json(cachedPayload.data, {
+      headers: { 'Cache-Control': 'public, s-maxage=15, stale-while-revalidate=30' },
+    });
+  }
   let lastErr: unknown;
   for (const rpc of RPCS) {
     try {
       const provider = new ethers.JsonRpcProvider(rpc, 97, { staticNetwork: true });
       const registry = new ethers.Contract(GHOSTWIRE_REGISTRY_ADDRESS, REGISTRY_ABI, provider);
-      const [blockNumber, attCount, splitCount, challenge, recentRaw] = await Promise.all([
+      const [blockNumber, attCount, splitCount, challenge, recentRaw, auditorRaw] = await Promise.all([
         provider.getBlockNumber(),
         registry.attestationCount(),
         registry.splitTransferCount(),
         registry.getLiveChallenge(),
         registry.getRecentAttestations(10),
+        registry.getAttestationsByAuditor(PRIMARY_AUDITOR, 5),
       ]);
 
-      const recentAttestations = (recentRaw as Array<Record<string, unknown>>).map((r) => ({
+      const mapRow = (r: Record<string, unknown>) => ({
         id: Number(r.id),
         auditor: String(r.auditor),
         submitter: String(r.submitter),
@@ -45,9 +56,12 @@ export async function GET() {
         kAnonymity: Number(r.kAnonymity),
         transcriptHash: String(r.transcriptHash),
         recordedAt: Number(r.recordedAt),
-      }));
+      });
 
-      return NextResponse.json({
+      const recentAttestations = (recentRaw as Array<Record<string, unknown>>).map(mapRow);
+      const auditorAttestations = (auditorRaw as Array<Record<string, unknown>>).map(mapRow);
+
+      const data = {
         ok: true,
         chainId: 97,
         rpcUsed: rpc,
@@ -60,6 +74,11 @@ export async function GET() {
           blockHash: String(challenge.challengeBlockHash),
         },
         recentAttestations,
+        auditorAttestations,
+      };
+      cachedPayload = { ts: Date.now(), data };
+      return NextResponse.json(data, {
+        headers: { 'Cache-Control': 'public, s-maxage=15, stale-while-revalidate=30' },
       });
     } catch (err) {
       lastErr = err;

@@ -16,8 +16,8 @@ import {
   subscribeBnbNewHeadsOverMixnet,
 } from '../dist/index.js';
 
-test('Audit-Hardened 7-Vector Firewall blocks clearnet & Trojan Nym-Gateway subdomain spoofing', async () => {
-  const verifiedGateways = new Set(['nym-exit-patacon4.patacon-nym.xyz']);
+test('Red-Team v2.0 9-Vector Firewall blocks clearnet, ws:// downgrade, WebTransport & Trojan Nym-Gateway spoofing', async () => {
+  const verifiedGateways = new Set(['185.100.86.112']);
   const fw = new GhostWireEgressFirewall({
     allowNymBootstrapExceptions: true,
     allowSameOrigin: false,
@@ -36,10 +36,15 @@ test('Audit-Hardened 7-Vector Firewall blocks clearnet & Trojan Nym-Gateway subd
       isNymBootstrapException('fetch', 'http://validator.nymtech.net/api/v1/nym-nodes/described', verifiedGateways).allowed,
       false
     );
-    // 2. Documented Nym Exception #2: ONLY topology-verified Nym Entry Gateway on 9000/9001
+    // 2. Documented Nym Exception #2: ONLY topology-verified TLS wss:// Nym Entry Gateway on 9000/9001
     assert.equal(
-      isNymBootstrapException('websocket', 'wss://nym-exit-patacon4.patacon-nym.xyz:9001/', verifiedGateways).allowed,
+      isNymBootstrapException('websocket', 'wss://185.100.86.112:9001/', verifiedGateways).allowed,
       true
+    );
+    // Red-Team v2.0: Plaintext ws:// TLS downgrade MUST be BLOCKED even for a verified gateway IP!
+    assert.equal(
+      isNymBootstrapException('websocket', 'ws://185.100.86.112:9001/', verifiedGateways).allowed,
+      false
     );
     // Audit Fix #1: Trojan subdomain spoof containing "nym" and "gateway" on port 9001 MUST be BLOCKED!
     assert.equal(
@@ -57,9 +62,9 @@ test('Audit-Hardened 7-Vector Firewall blocks clearnet & Trojan Nym-Gateway subd
       false
     );
 
-    // 5. Run live 7-Vector Red-Team Leak Gauntlet (ALL 7 MUST BE BLOCKED!)
+    // 5. Run live 9-Vector Red-Team Leak Gauntlet (ALL 9 MUST BE BLOCKED!)
     const probes = await fw.runRedTeamGauntlet();
-    assert.equal(probes.length, 7);
+    assert.equal(probes.length, 9);
     for (const p of probes) {
       assert.equal(p.blocked, true, `Expected vector ${p.attackName} to be blocked, got: ${p.detail}`);
     }
@@ -94,20 +99,27 @@ test('Epoch-Pinned k-Anonymous Decoy Ring validates salt & defeats repeated-sess
   assert.equal(sim.intersectionProofPassed, true);
 });
 
-test('Constant-Envelope 1536B payload padding, bounded Poisson jitter, and disjoint BNB RPC pools', () => {
-  const p1 = padJsonRpcPayload({ jsonrpc: '2.0', id: 1, method: 'eth_blockNumber', params: [] }, 1536);
+test('Constant-Envelope 2048B UTF-8 payload padding, bounded Poisson jitter, and strictly disjoint BNB RPC pools', () => {
+  const p1 = padJsonRpcPayload({ jsonrpc: '2.0', id: 1, method: 'eth_blockNumber', params: [] }, 2048);
   const p2 = padJsonRpcPayload(
     Array.from({ length: 8 }, (_, idx) => ({
       jsonrpc: '2.0',
       id: idx + 1,
       method: 'eth_getBalance',
-      params: ['0x0000000000000000000000000000000000001000', 'latest'],
+      params: ['0x8894E0a0c962CB723c1976a4421c95949bE2D4E3', 'latest'],
     })),
-    1536
+    2048
   );
-  assert.equal(p1.length, 1536);
-  assert.equal(p2.length, 1536);
-  assert.equal(p1.length, p2.length);
+  assert.equal(new TextEncoder().encode(p1).byteLength, 2048);
+  assert.equal(new TextEncoder().encode(p2).byteLength, 2048);
+
+  // Verify 100% disjoint Read vs Broadcast pools across all 3 BNB networks
+  for (const cfg of Object.values(BNB_NETWORKS)) {
+    const readHosts = new Set(cfg.readRpcPool.map((u) => new URL(u).hostname.toLowerCase()));
+    for (const b of cfg.broadcastRpcPool) {
+      assert.equal(readHosts.has(new URL(b).hostname.toLowerCase()), false, `Pool overlap on ${cfg.key}: ${b}`);
+    }
+  }
 
   for (let i = 0; i < 20; i++) {
     const j = samplePoissonJitterMs(350, 1200);

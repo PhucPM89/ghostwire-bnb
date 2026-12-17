@@ -119,8 +119,10 @@ export async function verifyIpAgainstNymDirectory(
   const payload = (await res.json()) as { data?: RawNymDescribedNode[] };
   const nodes = payload.data ?? [];
 
-  const found = nodes.find((n) =>
-    n.description?.host_information?.ip_address?.includes(exitIp)
+  const found = nodes.find(
+    (n) =>
+      n.description?.declared_role?.exit_ipr === true &&
+      n.description?.host_information?.ip_address?.includes(exitIp)
   );
 
   if (!found) {

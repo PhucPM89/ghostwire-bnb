@@ -23,13 +23,26 @@ async function measureRpc(url: string, body: object): Promise<{ ms: number; resu
  * live clearnet source IP + clearnet RPC latencies alongside the browser's 5-hop Nym Mixnet run.
  */
 export async function GET(request: Request) {
+  const { searchParams } = new URL(request.url);
+  if (searchParams.get('optIn') !== '1') {
+    return NextResponse.json(
+      {
+        ok: false,
+        error:
+          'PRIVACY_GUARD: Clearnet latency comparator requires explicit opt-in (?optIn=1) so zero clearnet probes fire automatically.',
+      },
+      { status: 400 }
+    );
+  }
   try {
     const xff = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || '';
-    let clearnetIp = xff.split(',')[0]?.trim() || '';
-    if (!clearnetIp || clearnetIp === '::1' || clearnetIp === '127.0.0.1') {
+    let rawIp = xff.split(',')[0]?.trim() || '';
+    if (!rawIp || rawIp === '::1' || rawIp === '127.0.0.1') {
       const ipRes = await fetch('https://api4.ipify.org?format=json', { signal: AbortSignal.timeout(8_000) });
-      clearnetIp = ((await ipRes.json()) as { ip?: string }).ip ?? 'unknown';
+      rawIp = ((await ipRes.json()) as { ip?: string }).ip ?? 'unknown';
     }
+    const parts = rawIp.split('.');
+    const clearnetIp = parts.length === 4 ? `${parts[0]}.${parts[1]}.x.x (redacted)` : 'redacted';
 
     const [c1, c2, c3, c4] = await Promise.all([
       measureRpc('https://bsc-testnet-rpc.publicnode.com', { jsonrpc: '2.0', id: 1, method: 'eth_blockNumber', params: [] }),

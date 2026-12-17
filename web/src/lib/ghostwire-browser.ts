@@ -1,100 +1,105 @@
 import { getAddress, isHexString, keccak256, solidityPacked } from 'ethers';
 
-export const REGISTRY_ADDRESS = '0xF1EDf8400391f5D3B6164d020F33BF02e4350f41';
-export const DEPLOY_TX_HASH = '0xe31da2aecfe59915f81e89daf9900fdd83b33e2f063a000f467d13abe3d40eb9';
-export const ATTESTATION_TX_HASH = '0x22cae52c04ea518c93b790ce6413033db19897f01521fe75ff7f385297f8b12e';
-export const SPLIT_TRANSFER_TX_HASH = '0x91cc563fecfe2b629b035fbcf991b4f88ae5eb86aefbacdfa0ffe48c79006d6d';
+export const REGISTRY_ADDRESS = '0xc76F3D088f6De86eC0E565E4e290E134a17173D2';
+export const DEPLOY_TX_HASH = '0x55d928a6537fc3540a730cb2c46caa5f8f83bded8446a1277bfc3487f38ed28b';
+export const ATTESTATION_TX_HASH = '0x7e6c4076d4e397454e2eb6c0fdbcf5a74003ba7dfcd5ae2279b21f7baf60eebb';
+export const SPLIT_TRANSFER_TX_HASH = '0x40653122030f5408051fb54cecd547c5428dcfad48e43647ef8a4db6e30397ee';
 export const SOURCIFY_URL = `https://repo.sourcify.dev/97/${REGISTRY_ADDRESS}`;
 export const AUDITOR_ADDRESS = '0xC98302d93a5F851bC31aFC75877432774B9938fF';
 
 export const VERIFIED_CLI_BASELINE = {
-  generatedAt: '2026-12-17T08:46:28Z',
+  generatedAt: '2026-12-17T15:17:40Z',
   runtime: 'Node.js v24.22.3 + @nymproject/mix-fetch@3.1.2 + mix-dns@0.3.7 + mix-websocket@0.3.7',
-  clearnetIp: '117.5.146.240',
-  mixnetExitIp: '185.100.86.112',
-  nymNodeId: 2900,
+  clearnetIp: '117.5.x.x (redacted)',
+  mixnetExitIp: '185.100.86.130',
+  nymNodeId: 2918,
   nymLocation: 'FI',
-  nymEd25519: '9n3DS4w221bxdvgNyiTepkap7byoAwvMoNGCb21LmMML',
+  nymEd25519: 'BnNqfKM2KXC85jpf8xdzZtyjLFc7ixFq2S4b2wF3r4Yg',
   postBootClearnetSockets: 0,
-  tunnelBootMs: 7833,
+  tunnelBootMs: 6406,
   readPoolA: 'https://bsc-testnet-rpc.publicnode.com',
   broadcastPoolB: 'https://bsc-testnet.drpc.org',
   flows: [
     {
       flowName: 'BSC Testnet Live Block & Challenge',
       chain: 'BSC Testnet (97)',
-      rpcMethod: 'eth_blockNumber (1536B)',
-      clearnetMs: 199,
-      mixnetMs: 2913,
-      result: '#148972841',
+      rpcMethod: 'eth_blockNumber (2048B)',
+      clearnetMs: 189,
+      mixnetMs: 3498,
+      result: '#149024509',
     },
     {
       flowName: 'k=8 Persistent Epoch-Pinned Balance Batch',
       chain: 'BSC Testnet (97)',
-      rpcMethod: 'eth_getBalance (8x · 1536B)',
-      clearnetMs: 424,
-      mixnetMs: 1439,
-      result: '0.0787 tBNB (1536B)',
+      rpcMethod: 'eth_getBalance (8x · 2048B)',
+      clearnetMs: 345,
+      mixnetMs: 1416,
+      result: '0.1602 tBNB (2048B)',
     },
     {
       flowName: 'BSC Mainnet Head Verification',
       chain: 'BSC Mainnet (56)',
-      rpcMethod: 'eth_blockNumber (1536B)',
-      clearnetMs: 194,
-      mixnetMs: 10006,
-      result: '#139843659',
+      rpcMethod: 'eth_blockNumber (2048B)',
+      clearnetMs: 206,
+      mixnetMs: 7634,
+      result: '#139895719',
     },
     {
       flowName: 'opBNB Mainnet L2 Head Verification',
       chain: 'opBNB Mainnet (204)',
-      rpcMethod: 'eth_blockNumber (1536B)',
-      clearnetMs: 368,
-      mixnetMs: 6173,
-      result: '#217521020',
+      rpcMethod: 'eth_blockNumber (2048B)',
+      clearnetMs: 393,
+      mixnetMs: 9876,
+      result: '#217614798',
     },
     {
       flowName: 'DNS-over-Mixnet RPC Resolution (mixDNS)',
       chain: 'BSC Testnet (97)',
       rpcMethod: 'mixDNS (A record)',
-      clearnetMs: 8,
-      mixnetMs: 9517,
-      result: '172.66.150.162 / 172.66.146.203',
+      clearnetMs: 7,
+      mixnetMs: 10460,
+      result: '104.20.24.117 / 104.20.46.180',
     },
     {
       flowName: 'Live BSC newHeads Stream (MixWebSocket)',
       chain: 'BSC Testnet (97)',
       rpcMethod: 'eth_subscribe("newHeads")',
-      clearnetMs: 217,
-      mixnetMs: 2070,
-      result: '3 blocks (#148972887..#148972889)',
+      clearnetMs: 214,
+      mixnetMs: 2229,
+      result: '3 blocks (#149024559..#149024561)',
     },
   ],
 };
 
+// Pure EOA-only decoy pool (Red-Team v2.0: ZERO smart contracts / ERC-20 tokens so `eth_getCode` cannot strip decoys!)
 export const CANONICAL_BSC_DECOY_POOL: readonly string[] = [
-  '0x0000000000000000000000000000000000001000',
-  '0x0000000000000000000000000000000000001004',
-  '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c',
-  '0xae13d989daC2f0dEbFf460aC112a837C89BAa7cd',
-  '0x10ED43C718714eb63d5aA57B78B54704E256024E',
-  '0x55d398326f99059fF775485246999027B3197955',
-  '0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d',
-  '0xe9e7CEA3DedcA5984780Bafc599bD69ADd087D56',
-  '0x0E09FaBB73Bd3Ade0a17ECC321fD13a19e81cE82',
-  '0x2170Ed0880ac9A755fd29B2688956BD959F933F8',
-  '0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c',
-  '0x13f4EA83D0bd40E75C8222255bc855a974568Dd4',
-  '0xD99D1c33F9fC3444f8101754aBC46c52416550D1',
-  '0xB8c77482e45F1F44dE1745F52C74426C631bDD52',
-  '0x337610d27c682E347C9cD60BD4b3b107C9d34dDd',
-  '0x64544969ed7EBf5f083679233325356EbE738930',
-  '0xFa60D973F7642B748046464e165A65B7323b0DEE',
-  '0xed24FC36d5Ee211Ea25A80239Fb8C4Cfd80f12Ee',
-  '0x78867BbEeF44f2926bF57DD8C53683b21C291826',
-  '0x8BaBbB98678facC7342735486C851ABD7A0d17Ca',
+  '0x8894E0a0c962CB723c1976a4421c95949bE2D4E3',
+  '0xF977814e90dA44bFA03b6295A0616a897441aceC',
+  '0x28C6c06298d514Db089934071355E5743bf21d60',
+  '0x21a31Ee1afC51d94C2eFcCAa2092aD1028285549',
+  '0xDFd5293D8e347dFe59E90eFd55b2956a1343963d',
+  '0x56Eddb7aa87536c09CCc2793473599fD21A8b17F',
+  '0x9696f59E4d72E237BE84fFD425DCaD154Bf96976',
+  '0x4976A4A02f38326660D17bf34b431dC6e2eb2327',
+  '0xD551234Ae421e3BCBA99A0Da6d736074f22192FF',
+  '0x3f5CE5FBFe3E9af3971dD833D26bA9b5C936f0bE',
+  '0x0681d8Db095565FE8A346fA0277bFfdE9C0eDBBF',
+  '0xFE9e8709d3215310075d67E3ed32A380CCf451C8',
+  '0x4E9ce36E442e55EcD9025B9a6E0D88485d628A67',
+  '0xBE0eB53F46cd790Cd13851d5EFf43D12404d33E8',
+  '0x3cD751E6b0078Be393132286c442345e5DC49699',
+  '0xb5d85CBf7cB3EE0D56b3bB207D5Fc4B82f43F511',
+  '0xeb2629a2734e272Bcc07BDA959863f316F4bD4Cf',
+  '0x71660c4005BA85c37ccec55d0C4493E66Fe775d3',
+  '0x503828976D22510aad0201ac7EC88293211D23Da',
+  '0xddFabCdc4D8FfC6d5beaf154f18B778f892A0740',
+  '0xA090e606E30bD747d4E6245a1517EbE430F0057e',
+  '0x267be1C1D684F78cb4F6a176C4911b741E4Ffdc0',
+  '0x0A869d79a7052C7f1b55a8EbAbbEa3420F0D1E13',
+  '0xE853c56864A2ebe4576a807D26Fdc4A0adA51919',
 ];
 
-export type EgressVector = 'fetch' | 'xhr' | 'websocket' | 'sendBeacon' | 'eventSource' | 'webrtc';
+export type EgressVector = 'fetch' | 'xhr' | 'websocket' | 'sendBeacon' | 'eventSource' | 'webrtc' | 'webtransport' | 'worker';
 
 export interface FirewallLogEntry {
   id: number;
@@ -125,6 +130,9 @@ export class BrowserEgressFirewall {
   private origBeacon?: typeof navigator.sendBeacon;
   private origES?: typeof EventSource;
   private origRTC?: typeof RTCPeerConnection;
+  private origWebkitRTC?: typeof RTCPeerConnection;
+  private origWebTransport?: unknown;
+  private origSharedWorker?: unknown;
 
   constructor(onLog?: (entry: FirewallLogEntry) => void) {
     this.onLog = onLog;
@@ -153,6 +161,21 @@ export class BrowserEgressFirewall {
       };
     }
 
+    if (vector === 'webtransport') {
+      return {
+        allowed: false,
+        action: 'BLOCKED',
+        reason: 'WebTransport HTTP/3 QUIC egress blocked unconditionally',
+      };
+    }
+
+    if (vector === 'worker') {
+      if (rawTarget.startsWith('blob:') || rawTarget.startsWith('data:')) {
+        return { allowed: true, action: 'ALLOWED_SAME_ORIGIN', reason: 'Local in-memory blob/data Worker URL' };
+      }
+      return { allowed: false, action: 'BLOCKED', reason: `Blocked external/SharedWorker clearnet escape (${rawTarget})` };
+    }
+
     if (rawTarget.startsWith('blob:') || rawTarget.startsWith('data:')) {
       return { allowed: true, action: 'ALLOWED_SAME_ORIGIN', reason: 'Local in-memory blob/data URL (smolmix-wasm Worker)' };
     }
@@ -176,12 +199,15 @@ export class BrowserEgressFirewall {
       return { allowed: true, action: 'ALLOWED_NYM_EXCEPTION', reason: 'Nym Exception #1: validator.nymtech.net/api/v1/* topology discovery' };
     }
 
-    if (vector === 'websocket' && (proto === 'wss:' || proto === 'ws:')) {
+    if (vector === 'websocket' && proto === 'wss:') {
       const validPort = port === '9000' || port === '9001';
       if (validPort && this.allowedGateways.has(host)) {
-        return { allowed: true, action: 'ALLOWED_NYM_EXCEPTION', reason: `Nym Exception #2: topology-verified Nym Entry Gateway (${host}:${port})` };
+        return { allowed: true, action: 'ALLOWED_NYM_EXCEPTION', reason: `Nym Exception #2: topology-verified TLS Nym Entry Gateway (${host}:${port})` };
       }
-      return { allowed: false, action: 'BLOCKED', reason: `Blocked unverified WebSocket host (${host}:${port || 'default'}) — not in live Nym gateway directory` };
+      return { allowed: false, action: 'BLOCKED', reason: `Blocked unverified WebSocket host (${host}:${port || 'default'}) — not in live bonded Nym entry gateway directory` };
+    }
+    if (vector === 'websocket' && proto === 'ws:') {
+      return { allowed: false, action: 'BLOCKED', reason: `Blocked plaintext ws:// WebSocket (${host}) — TLS wss:// mandatory` };
     }
 
     return { allowed: false, action: 'BLOCKED', reason: `Fail-closed firewall blocked clearnet ${vector} egress to ${host}` };
@@ -268,6 +294,30 @@ export class BrowserEgressFirewall {
         throw new Error(`[GhostWire Firewall] ${v.reason}`);
       } as unknown as typeof RTCPeerConnection;
       win.RTCPeerConnection = GuardedRTC;
+      if (typeof win.webkitRTCPeerConnection !== 'undefined') {
+        this.origWebkitRTC = win.webkitRTCPeerConnection as typeof RTCPeerConnection;
+        win.webkitRTCPeerConnection = GuardedRTC;
+      }
+    }
+
+    if (typeof win.WebTransport !== 'undefined') {
+      this.origWebTransport = win.WebTransport;
+      win.WebTransport = function (url: string | URL) {
+        const target = typeof url === 'string' ? url : url.toString();
+        const v = self.evaluate('webtransport', target);
+        self.emit('webtransport', target, v.action, v.reason);
+        throw new Error(`[GhostWire Firewall] ${v.reason}`);
+      };
+    }
+
+    if (typeof win.SharedWorker !== 'undefined') {
+      this.origSharedWorker = win.SharedWorker;
+      win.SharedWorker = function (url: string | URL) {
+        const target = typeof url === 'string' ? url : url.toString();
+        const v = self.evaluate('worker', target);
+        self.emit('worker', target, v.action, v.reason);
+        throw new Error(`[GhostWire Firewall] ${v.reason}`);
+      };
     }
 
     this.active = true;
@@ -282,6 +332,9 @@ export class BrowserEgressFirewall {
     if (this.origBeacon) navigator.sendBeacon = this.origBeacon;
     if (this.origES) win.EventSource = this.origES;
     if (this.origRTC) win.RTCPeerConnection = this.origRTC;
+    if (this.origWebkitRTC) win.webkitRTCPeerConnection = this.origWebkitRTC;
+    if (this.origWebTransport) win.WebTransport = this.origWebTransport;
+    if (this.origSharedWorker) win.SharedWorker = this.origSharedWorker;
     this.active = false;
   }
 
@@ -350,6 +403,22 @@ export class BrowserEgressFirewall {
       out.push({ vector: 'webrtc', attackName: 'WebRTC STUN/ICE Clearnet IP Leak', target: 'stun:stun.l.google.com:19302', blocked: true, detail: (e as Error).message });
     }
 
+    // 8. Red-Team v2.0: Plaintext ws:// TLS downgrade attempt on Nym gateway port 9001
+    try {
+      const ws = new WebSocket('ws://185.100.86.112:9001/');
+      ws.close();
+      out.push({ vector: 'websocket', attackName: 'Plaintext ws:// TLS Downgrade (:9001)', target: 'ws://185.100.86.112:9001/', blocked: false, detail: 'LEAKED — plaintext ws:// opened!' });
+    } catch (e) {
+      out.push({ vector: 'websocket', attackName: 'Plaintext ws:// TLS Downgrade (:9001)', target: 'ws://185.100.86.112:9001/', blocked: true, detail: (e as Error).message });
+    }
+
+    // 9. Red-Team v2.0: WebTransport HTTP/3 QUIC clearnet bypass
+    {
+      const target = 'https://quic-tracker.clearnet.invalid/';
+      const v = this.evaluate('webtransport', target);
+      out.push({ vector: 'webtransport', attackName: 'WebTransport HTTP/3 QUIC Bypass', target, blocked: !v.allowed, detail: v.reason });
+    }
+
     return out;
   }
 }
@@ -384,16 +453,17 @@ export function getOrCreatePersistentEpochSalt(epochId: string): string {
 }
 
 /**
- * Audit v1.2 Fix #3: Constant-Envelope 1536B JSON-RPC payload padding.
- * Makes single `eth_blockNumber` calls and `k=8` `eth_getBalance` decoy batches
- * identical byte length (1536B) against HTTP payload-size traffic analysis.
+ * Red-Team v2.0: Constant-Envelope 2048B UTF-8 byte-length JSON-RPC payload padding.
+ * Makes single `eth_blockNumber` calls, `eth_sendRawTransaction`, and `k=8` decoy batches
+ * identical UTF-8 byte length (2048B) against HTTP payload-size traffic analysis.
  */
-export function padJsonRpcConstant(obj: object, envelopeSize = 1536): string {
+export function padJsonRpcConstant(obj: object, envelopeSize = 2048): string {
   const raw = JSON.stringify(obj);
-  if (raw.length <= envelopeSize) {
-    return raw + ' '.repeat(envelopeSize - raw.length);
+  const rawBytes = new TextEncoder().encode(raw).byteLength;
+  if (rawBytes <= envelopeSize) {
+    return raw + ' '.repeat(envelopeSize - rawBytes);
   }
-  const rem = raw.length % envelopeSize;
+  const rem = rawBytes % envelopeSize;
   return rem === 0 ? raw : raw + ' '.repeat(envelopeSize - rem);
 }
 

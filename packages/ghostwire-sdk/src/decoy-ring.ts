@@ -133,16 +133,17 @@ export function samplePoissonJitterMs(meanMs = 450, maxMs = 1800): number {
 }
 
 /**
- * Pads JSON-RPC request payloads to a fixed Constant-Envelope size (default 1536B)
+ * Pads JSON-RPC request payloads to a fixed Constant-Envelope UTF-8 byte size (default 2048B)
  * using harmless JSON whitespace so single calls (`eth_blockNumber`) and `k=8` decoy
- * batches (`eth_getBalance`) have IDENTICAL HTTP body length against traffic analysis.
+ * batches (`eth_getBalance`) have IDENTICAL HTTP Content-Length in UTF-8 bytes!
  */
-export function padJsonRpcPayload(payload: object, envelopeSize = 1536): string {
+export function padJsonRpcPayload(payload: object, envelopeSize = 2048): string {
   const raw = JSON.stringify(payload);
-  if (raw.length <= envelopeSize) {
-    return raw + ' '.repeat(envelopeSize - raw.length);
+  const byteLen = new TextEncoder().encode(raw).length;
+  if (byteLen <= envelopeSize) {
+    return raw + ' '.repeat(envelopeSize - byteLen);
   }
-  const rem = raw.length % envelopeSize;
+  const rem = byteLen % envelopeSize;
   return rem === 0 ? raw : raw + ' '.repeat(envelopeSize - rem);
 }
 

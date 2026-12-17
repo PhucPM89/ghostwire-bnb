@@ -8,7 +8,7 @@ export interface BnbNetworkConfig {
   explorerUrl: string;
   /** Pool A: strictly reserved for k-anonymous state reads (eth_getBalance, eth_call, eth_getTransactionCount). */
   readRpcPool: string[];
-  /** Pool B: disjoint RPC infrastructure strictly reserved for raw signed tx broadcasts (eth_sendRawTransaction). */
+  /** Pool B: STRICTLY DISJOINT RPC infrastructure reserved ONLY for raw signed tx broadcasts (eth_sendRawTransaction). */
   broadcastRpcPool: string[];
 }
 
@@ -19,13 +19,14 @@ export const BNB_NETWORKS: Record<BnbChainKey, BnbNetworkConfig> = {
     name: 'BNB Smart Chain Testnet',
     symbol: 'tBNB',
     explorerUrl: 'https://testnet.bscscan.com',
+    // Red-Team v2.0 Fix [CRITICAL-3]: 100% STRICTLY DISJOINT Pool A vs Pool B (zero overlapping hosts!)
     readRpcPool: [
       'https://bsc-testnet-rpc.publicnode.com',
-      'https://bsc-testnet.drpc.org',
+      'https://data-seed-prebsc-1-s1.bnbchain.org:8545',
     ],
     broadcastRpcPool: [
       'https://bsc-testnet.drpc.org',
-      'https://bsc-testnet-rpc.publicnode.com',
+      'https://endpoints.omniatech.io/v1/bsc/testnet/public',
     ],
   },
   'bsc-mainnet': {
@@ -39,8 +40,8 @@ export const BNB_NETWORKS: Record<BnbChainKey, BnbNetworkConfig> = {
       'https://bsc-dataseed1.bnbchain.org',
     ],
     broadcastRpcPool: [
+      'https://bsc.drpc.org',
       'https://bsc-dataseed2.defibit.io',
-      'https://bsc-dataseed3.ninicoin.io',
     ],
   },
   'opbnb-mainnet': {
@@ -51,42 +52,41 @@ export const BNB_NETWORKS: Record<BnbChainKey, BnbNetworkConfig> = {
     explorerUrl: 'https://opbnbscan.com',
     readRpcPool: [
       'https://opbnb-mainnet-rpc.bnbchain.org',
-      'https://opbnb-rpc.publicnode.com',
     ],
     broadcastRpcPool: [
       'https://opbnb-rpc.publicnode.com',
-      'https://opbnb-mainnet-rpc.bnbchain.org',
     ],
   },
 };
 
 /**
- * Pool of genuine high-activity BNB Chain addresses (system contracts, routers, bridges, validators)
- * used as baseline decoy candidates when live block harvesting is unavailable or supplemented.
+ * Red-Team v2.0 Fix [CRITICAL-3]: Pure EOA-only fallback pool (ZERO system contracts / ERC-20 tokens!)
+ * Supplemented at runtime by live active EOA harvesting from recent BSC block `tx.from` senders
+ * so a hostile RPC cannot subtract contract addresses via `eth_getCode != 0x`!
  */
 export const CANONICAL_BSC_DECOY_POOL: readonly string[] = [
-  '0x0000000000000000000000000000000000001000',
-  '0x0000000000000000000000000000000000001004',
-  '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c',
-  '0xae13d989daC2f0dEbFf460aC112a837C89BAa7cd',
-  '0x10ED43C718714eb63d5aA57B78B54704E256024E',
-  '0x55d398326f99059fF775485246999027B3197955',
-  '0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d',
-  '0xe9e7CEA3DedcA5984780Bafc599bD69ADd087D56',
-  '0x0E09FaBB73Bd3Ade0a17ECC321fD13a19e81cE82',
-  '0x2170Ed0880ac9A755fd29B2688956BD959F933F8',
-  '0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c',
-  '0x13f4EA83D0bd40E75C8222255bc855a974568Dd4',
-  '0xD99D1c33F9fC3444f8101754aBC46c52416550D1',
-  '0xB8c77482e45F1F44dE1745F52C74426C631bDD52',
-  '0x337610d27c682E347C9cD60BD4b3b107C9d34dDd',
-  '0x64544969ed7EBf5f083679233325356EbE738930',
-  '0xFa60D973F7642B748046464e165A65B7323b0DEE',
-  '0xed24FC36d5Ee211Ea25A80239Fb8C4Cfd80f12Ee',
-  '0x78867BbEeF44f2926bF57DD8C53683b21C291826',
-  '0x8BaBbB98678facC7342735486C851ABD7A0d17Ca',
-  '0x4B0F1812e5Df2A09796481Ff14017e6005508003',
   '0x8894E0a0c962CB723c1976a4421c95949bE2D4E3',
   '0xF977814e90dA44bFA03b6295A0616a897441aceC',
   '0x28C6c06298d514Db089934071355E5743bf21d60',
+  '0x21a31Ee1afC51d94C2eFcCAa2092aD1028285549',
+  '0xDFd5293D8e347dFe59E90eFd55b2956a1343963d',
+  '0x56Eddb7aa87536c09CCc2793473599fD21A8b17F',
+  '0x9696f59E4d72E237BE84fFD425DCaD154Bf96976',
+  '0x4976A4A02f38326660D17bf34b431dC6e2eb2327',
+  '0xD551234Ae421e3BCBA99A0Da6d736074f22192FF',
+  '0x3f5CE5FBFe3E9af3971dD833D26bA9b5C936f0bE',
+  '0x0681d8Db095565FE8A346fA0277bFfdE9C0eDBBF',
+  '0xFE9e8709d3215310075d67E3ed32A380CCf451C8',
+  '0x4E9ce36E442e55EcD9025B9a6E0D88485d628A67',
+  '0xBE0eB53F46cd790Cd13851d5EFf43D12404d33E8',
+  '0x3cD751E6b0078Be393132286c442345e5DC49699',
+  '0xb5d85CBf7cB3EE0D56b3bB207D5Fc4B82f43F511',
+  '0xeb2629a2734e272Bcc07BDA959863f316F4bD4Cf',
+  '0x71660c4005BA85c37ccec55d0C4493E66Fe775d3',
+  '0x503828976D22510aad0201ac7EC88293211D23Da',
+  '0xddFabCdc4D8FfC6d5beaf154f18B778f892A0740',
+  '0xA090e606E30bD747d4E6245a1517EbE430F0057e',
+  '0x267be1C1D684F78cb4F6a176C4911b741E4Ffdc0',
+  '0x0A869d79a7052C7f1b55a8EbAbbEa3420F0D1E13',
+  '0xE853c56864A2ebe4576a807D26Fdc4A0adA51919',
 ];
