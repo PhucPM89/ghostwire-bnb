@@ -3,6 +3,7 @@
 Built for **BNB Chain Privacy Hackathon — Track: Nym (Network Privacy for Wallets, Apps and Agents, `$10,000 USD`)**.
 
 > **Live App:** https://ghostwire-bnb.vercel.app
+- **YouTube Live Demo (GhostWire v2.4 Demo (1080p, 2m52s)):** https://youtu.be/2Ex5wI24UBI
 > **Full 4-Part Nym Routing Report (Real Measured Live Data):** [`ROUTING_REPORT.md`](./ROUTING_REPORT.md)
 > **BSC Testnet Contract (`GhostWireRegistry v2.1`, Sourcify Exact-Match):** [`0x1286020f74074f3265293cBe86e6d0A6B62f6115`](https://testnet.bscscan.com/address/0x1286020f74074f3265293cBe86e6d0A6B62f6115) ([Sourcify Exact-Match](https://repo.sourcify.dev/97/0x1286020f74074f3265293cBe86e6d0A6B62f6115))
 
