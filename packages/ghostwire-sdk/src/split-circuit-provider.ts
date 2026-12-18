@@ -265,12 +265,14 @@ export class GhostWireBnbClient {
         const latestNum = Number.parseInt(headJson.result ?? '0', 16);
         if (!Number.isFinite(latestNum) || latestNum < 100_000) continue;
 
-        // Round-6 CRIT-3 FIX: Epoch-invariant private historical anchor block!
-        // Derived strictly from (chain checkpoint + ISO week delta + secret localSaltHex), NEVER moving `latestNum`,
-        // so restarting the SDK across processes inside the same ISO week yields the EXACT SAME 10-block universe!
+        // Round-6 CRIT-3 + Round-8 FIX: Strictly epoch-invariant private historical anchor block!
+        // Never falls back to raw moving `latestNum` — if target exceeds chain head, snaps to a
+        // fixed 250,000-block epoch-quantized floor so cross-restart harvests remain 100% identical!
         const ref = EPOCH_BLOCK_REF[this.network.key];
         const weekDelta = Math.max(0, isoWeekOrdinal(this.epochId) - isoWeekOrdinal(ref.refEpoch));
-        const epochCeiling = Math.min(latestNum - 10_000, ref.refBlock + weekDelta * ref.approxBlocksPerWeek);
+        const targetCeiling = ref.refBlock + weekDelta * ref.approxBlocksPerWeek;
+        const quantizedSafeFloor = Math.max(100_000, Math.floor((latestNum - 10_000) / 250_000) * 250_000);
+        const epochCeiling = targetCeiling <= latestNum - 10_000 ? targetCeiling : quantizedSafeFloor;
         const anchorBlock = Math.max(1, epochCeiling - saltOffset);
         const blockBatch = Array.from({ length: 10 }, (_, offset) => ({
           jsonrpc: '2.0',

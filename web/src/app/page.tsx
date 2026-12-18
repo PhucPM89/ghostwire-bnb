@@ -496,7 +496,11 @@ export default function GhostWireDashboard() {
           const saltOffset = Number(
             BigInt(ethers.keccak256(ethers.toUtf8Bytes(`${persistentSalt}:${epochId}:anchor`))) % 80_000n
           );
-          const epochCeiling = Math.min(latestNum - 10_000, 148_800_000);
+          const mWeek = epochId.match(/^(\d{4})-W(\d{2})$/);
+          const weekDelta = mWeek ? Math.max(0, (Number(mWeek[1]) * 53 + Number(mWeek[2])) - (2026 * 53 + 51)) : 0;
+          const targetCeiling = 148_800_000 + weekDelta * 750_000;
+          const quantizedSafeFloor = Math.max(100_000, Math.floor((latestNum - 10_000) / 250_000) * 250_000);
+          const epochCeiling = targetCeiling <= latestNum - 10_000 ? targetCeiling : quantizedSafeFloor;
           const anchorBlock = Math.max(1, epochCeiling - saltOffset);
           const seen = new Set<string>();
           const fresh: string[] = [];
