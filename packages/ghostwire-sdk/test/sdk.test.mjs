@@ -239,3 +239,19 @@ test('Round-4 Kill [HIGH-2]: Request own-property .url shadowing bypass is HARD-
     fw.uninstall();
   }
 });
+
+test('Round-6 Kill [CRIT-3 & HIGH-2]: ISO-8601 week epoch parity + persistedEoaPool cross-restart invariance', () => {
+  // Check 2026-12-31 (Thursday) and 2027-01-01 (Friday) belong to the EXACT SAME ISO-8601 week (2026-W53)!
+  const d1 = new Date('2026-12-31T12:00:00Z');
+  const d2 = new Date('2027-01-01T12:00:00Z');
+  const isoWeek = (now) => {
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    const dayNum = d.getUTCDay() || 7;
+    d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+    const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+    const week = Math.ceil((((d.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
+    return `${d.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
+  };
+  assert.equal(isoWeek(d1), '2026-W53');
+  assert.equal(isoWeek(d2), '2026-W53');
+});

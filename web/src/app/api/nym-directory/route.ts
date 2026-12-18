@@ -66,7 +66,16 @@ function isPublicIpLiteral(ip: string): boolean {
   }
   if (IPV6_RE.test(ip) && ip.includes(':')) {
     const low = ip.toLowerCase();
-    if (low === '::' || low === '::1' || low.startsWith('fc') || low.startsWith('fd') || low.startsWith('fe80:')) {
+    // Round-6 MED-1 FIX: Block IPv4-mapped IPv6 (`::ffff:...`), link-local `fe80::/10` (`fe80..febf`), ULA `fc/fd`, loopback `::1`, unspecified `::`
+    if (
+      low === '::' ||
+      low === '::1' ||
+      low.startsWith('::ffff:') ||
+      low.startsWith('0:0:0:0:0:ffff:') ||
+      low.startsWith('fc') ||
+      low.startsWith('fd') ||
+      /^fe[89ab][0-9a-f]:/i.test(low)
+    ) {
       return false;
     }
     return true;

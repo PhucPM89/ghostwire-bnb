@@ -136,6 +136,7 @@ export class BrowserEgressFirewall {
   private origSharedWorker?: unknown;
   private origWorker?: unknown;
   private origCreateElement?: typeof Document.prototype.createElement;
+  private origCreateElementNS?: typeof Document.prototype.createElementNS;
   private origIframeCWDesc?: PropertyDescriptor;
   private origIframeCDDesc?: PropertyDescriptor;
 
@@ -251,7 +252,7 @@ export class BrowserEgressFirewall {
       const v = self.evaluate('fetch', url);
       self.emit('fetch', url, v.action, v.reason);
       if (!v.allowed) return Promise.reject(new Error(`[GhostWire Firewall] ${v.reason}`));
-      return self.origFetch!(isReq ? input : url, init);
+      return self.origFetch!(isReq ? input : url, { ...init, redirect: 'error' });
     };
 
     this.origXhrOpen = XMLHttpRequest.prototype.open;
@@ -359,6 +360,16 @@ export class BrowserEgressFirewall {
         return self.origCreateElement!.call(this, tagName, options);
       } as typeof Document.prototype.createElement;
     }
+    if (typeof Document !== 'undefined' && typeof Document.prototype?.createElementNS === 'function') {
+      this.origCreateElementNS = Document.prototype.createElementNS;
+      Document.prototype.createElementNS = function (this: Document, ns: string | null, qualifiedName: string, options?: ElementCreationOptions) {
+        if (String(qualifiedName).toLowerCase().endsWith('iframe')) {
+          self.emit('webrtc', 'document.createElementNS(iframe)', 'BLOCKED', 'Blocked namespaced iframe creation');
+          throw new Error('[GhostWire Firewall] Blocked namespaced iframe creation');
+        }
+        return self.origCreateElementNS!.call(this, ns, qualifiedName, options);
+      } as typeof Document.prototype.createElementNS;
+    }
     if (typeof HTMLIFrameElement !== 'undefined' && HTMLIFrameElement.prototype) {
       this.origIframeCWDesc = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'contentWindow');
       this.origIframeCDDesc = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'contentDocument');
@@ -418,6 +429,9 @@ export class BrowserEgressFirewall {
     if (this.origWorker) win.Worker = this.origWorker;
     if (this.origCreateElement && typeof Document !== 'undefined' && Document.prototype) {
       Document.prototype.createElement = this.origCreateElement;
+    }
+    if (this.origCreateElementNS && typeof Document !== 'undefined' && Document.prototype) {
+      Document.prototype.createElementNS = this.origCreateElementNS;
     }
     if (typeof HTMLIFrameElement !== 'undefined' && HTMLIFrameElement.prototype) {
       try {
@@ -656,10 +670,19 @@ export function buildEpochPinnedRingBrowser(
   };
 }
 
+export function getIsoWeekEpoch(now = new Date()): string {
+  const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const week = Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+  return `${d.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
+}
+
 export function simulateIntersectionBrowser(targetAddress: string, k: number, refreshes: number) {
   const target = getAddress(targetAddress.toLowerCase());
   const salt = generateSaltHex();
-  const epochId = '2026-W51';
+  const epochId = getIsoWeekEpoch();
   const pool = CANONICAL_BSC_DECOY_POOL.map((a) => getAddress(a.toLowerCase())).filter(
     (a) => a.toLowerCase() !== target.toLowerCase()
   );

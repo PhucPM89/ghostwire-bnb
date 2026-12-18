@@ -158,6 +158,7 @@ export class GhostWireEgressFirewall {
   private origSharedWorker?: unknown;
   private origWorker?: unknown;
   private origCreateElement?: typeof Document.prototype.createElement;
+  private origCreateElementNS?: typeof Document.prototype.createElementNS;
   private origIframeCWDesc?: PropertyDescriptor;
   private origIframeCDDesc?: PropertyDescriptor;
 
@@ -308,7 +309,7 @@ export class GhostWireEgressFirewall {
           : undefined;
       globalThis.fetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
         const isReq = typeof Request !== 'undefined' && input instanceof Request;
-        // Round-4 HIGH-2 FIX: Use native Request.prototype.url getter (defeats Object.defineProperty(req, 'url', ...) shadowing!)
+        // Round-4 HIGH-2 + Round-6 HIGH-3 FIX: Native Request.prototype.url getter + force `redirect: 'error'`
         const url = isReq
           ? self.origRequestUrlGet
             ? self.origRequestUrlGet.call(input)
@@ -319,7 +320,8 @@ export class GhostWireEgressFirewall {
         if (!verdict.allowed) {
           return Promise.reject(new Error(`[GhostWire Firewall] ${verdict.reason}`));
         }
-        return self.origFetch!(isReq ? input : url, init);
+        const safeInit: RequestInit = { ...init, redirect: 'error' };
+        return self.origFetch!(isReq ? input : url, safeInit);
       };
     }
 
@@ -458,8 +460,7 @@ export class GhostWireEgressFirewall {
       g.Worker = GuardedW;
     }
 
-    // Round-4 HIGH-3 FIX: Mirror browser iframe fresh-realm lockdown in SDK AND block Document.prototype.createElement('iframe')
-    // so `window.frames[window.length - 1]` cannot escape with an unpatched WindowProxy!
+    // Round-4 HIGH-3 + Round-6 CRIT-2 FIX: Block both createElement('iframe') AND createElementNS(..., 'iframe')
     if (typeof Document !== 'undefined' && typeof Document.prototype?.createElement === 'function') {
       this.origCreateElement = Document.prototype.createElement;
       Document.prototype.createElement = function (this: Document, tagName: string, options?: ElementCreationOptions) {
@@ -469,6 +470,16 @@ export class GhostWireEgressFirewall {
         }
         return self.origCreateElement!.call(this, tagName, options);
       } as typeof Document.prototype.createElement;
+    }
+    if (typeof Document !== 'undefined' && typeof Document.prototype?.createElementNS === 'function') {
+      this.origCreateElementNS = Document.prototype.createElementNS;
+      Document.prototype.createElementNS = function (this: Document, ns: string | null, qualifiedName: string, options?: ElementCreationOptions) {
+        if (String(qualifiedName).toLowerCase().endsWith('iframe')) {
+          self.record('webrtc', 'document.createElementNS(iframe)', 'BLOCKED', 'Blocked namespaced iframe creation to prevent window.frames escape');
+          throw new Error('[GhostWire Firewall] Blocked namespaced iframe creation');
+        }
+        return self.origCreateElementNS!.call(this, ns, qualifiedName, options);
+      } as typeof Document.prototype.createElementNS;
     }
     if (typeof HTMLIFrameElement !== 'undefined' && HTMLIFrameElement.prototype) {
       this.origIframeCWDesc = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'contentWindow');
@@ -517,6 +528,9 @@ export class GhostWireEgressFirewall {
     if (this.origWorker) g.Worker = this.origWorker;
     if (this.origCreateElement && typeof Document !== 'undefined' && Document.prototype) {
       Document.prototype.createElement = this.origCreateElement;
+    }
+    if (this.origCreateElementNS && typeof Document !== 'undefined' && Document.prototype) {
+      Document.prototype.createElementNS = this.origCreateElementNS;
     }
     if (typeof HTMLIFrameElement !== 'undefined' && HTMLIFrameElement.prototype) {
       try {

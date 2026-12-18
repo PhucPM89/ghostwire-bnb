@@ -20,10 +20,12 @@ export interface GhostWireProviderOptions {
   chain: BnbChainKey;
   /** Anonymity set size k for epoch-pinned state reads (default 8). */
   kAnonymity?: number;
-  /** Epoch identifier for deterministic decoy pinning (default current ISO week). */
+  /** Epoch identifier for deterministic decoy pinning (default current ISO-8601 week). */
   epochId?: string;
   /** Optional local salt; auto-generated in RAM if omitted. */
   localSaltHex?: string;
+  /** Optional persisted epoch EOA decoy pool (restored from local vault across CLI/serverless restarts). */
+  persistedEoaPool?: readonly string[];
   /** Optional Nym smolmix tunnel options (preferredIpr, cover traffic, etc.). */
   tunnelOpts?: SetupMixTunnelOpts;
   /** Per-RPC request timeout in ms (default 45_000 for 5-hop Sphinx mixnet). */
@@ -50,12 +52,30 @@ export interface SplitCircuitTxResult {
   broadcastMixnetMs: number;
 }
 
-function defaultIsoWeekEpoch(): string {
-  const now = new Date();
-  const start = new Date(Date.UTC(now.getUTCFullYear(), 0, 1));
-  const week = Math.ceil(((now.getTime() - start.getTime()) / 86400000 + start.getUTCDay() + 1) / 7);
-  return `${now.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
+/**
+ * Strict ISO-8601 UTC week identifier (`YYYY-Www`), identical across SDK & Browser clients.
+ */
+export function defaultIsoWeekEpoch(now = new Date()): string {
+  const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const week = Math.ceil((((d.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
+  return `${d.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
 }
+
+function isoWeekOrdinal(epochId: string): number {
+  const m = epochId.match(/^(\d{4})-W(\d{2})$/);
+  if (!m) return 0;
+  return Number(m[1]) * 53 + Number(m[2]);
+}
+
+// Reference historical checkpoints per BNB chain (guarantees 100% restart-invariant anchorBlock per ISO week!)
+const EPOCH_BLOCK_REF: Record<BnbChainKey, { refEpoch: string; refBlock: number; approxBlocksPerWeek: number }> = {
+  bscTestnet: { refEpoch: '2026-W51', refBlock: 148_800_000, approxBlocksPerWeek: 750_000 },
+  bscMainnet: { refEpoch: '2026-W51', refBlock: 45_000_000, approxBlocksPerWeek: 200_000 },
+  opBnb: { refEpoch: '2026-W51', refBlock: 217_000_000, approxBlocksPerWeek: 600_000 },
+};
 
 function assertTlsRpcUrl(rpcUrl: string, allowedProtocols: readonly string[] = ['https:', 'wss:']): URL {
   const u = new URL(rpcUrl);
@@ -89,15 +109,35 @@ export function createMixnetEthersProvider(
         // leave non-JSON body untouched
       }
     }
-    const resp = await mixGetUrl(r, signal);
-    // Round-2 HIGH-2 FIX: Block HTTP 3xx redirects so ethers.FetchRequest.#send()
-    // can NEVER construct a fallback clearnet FetchRequest via defaultGetUrlFunc!
-    if (resp.statusCode >= 300 && resp.statusCode < 400) {
+    // Round-6 HIGH-3 FIX: Use `mixFetch(..., { redirect: 'error' })` directly instead of `mixGetUrl`
+    // (which silently followed 3xx redirects inside smolmix-wasm!). Guarantees 0 redirect leaks!
+    const headers: Record<string, string> = {};
+    for (const [k, v] of Object.entries(r.headers ?? {})) {
+      headers[k] = String(v);
+    }
+    const fetchRes = await mixFetch(r.url, {
+      method: r.body && r.body.length > 0 ? 'POST' : 'GET',
+      headers,
+      body: r.body && r.body.length > 0 ? new TextDecoder().decode(r.body) : undefined,
+      redirect: 'error',
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (fetchRes.status >= 300 && fetchRes.status < 400) {
       throw new Error(
-        `[GhostWire Fail-Closed] Blocked HTTP ${resp.statusCode} redirect from ${r.url} (prevents ethers clearnet fallback)`
+        `[GhostWire Fail-Closed] Blocked HTTP ${fetchRes.status} redirect from ${r.url} (prevents clearnet/cross-pool fallback)`
       );
     }
-    return resp;
+    const respBytes = new Uint8Array(await fetchRes.arrayBuffer());
+    const respHeaders: Record<string, string> = {};
+    fetchRes.headers.forEach((val, key) => {
+      respHeaders[key.toLowerCase()] = val;
+    });
+    return {
+      statusCode: fetchRes.status,
+      statusMessage: fetchRes.statusText || 'OK',
+      headers: respHeaders,
+      body: respBytes,
+    };
   };
   return new JsonRpcProvider(req, chainId, { staticNetwork: true });
 }
@@ -132,6 +172,9 @@ export class GhostWireBnbClient {
     this.localSaltHex = opts.localSaltHex ?? generateLocalVaultSalt();
     this.rpcTimeoutMs = opts.rpcTimeoutMs ?? 45_000;
     this.tunnelOpts = opts.tunnelOpts;
+    if (opts.persistedEoaPool && opts.persistedEoaPool.length >= 16) {
+      this.liveDecoyEoaPool = [...opts.persistedEoaPool];
+    }
 
     // Red-Team v2.0 Fail-Closed Split-Circuit Invariant:
     // Verify Read RPC Pool A and Broadcast RPC Pool B share ZERO origins or hostnames.
@@ -222,7 +265,13 @@ export class GhostWireBnbClient {
         const latestNum = Number.parseInt(headJson.result ?? '0', 16);
         if (!Number.isFinite(latestNum) || latestNum < 100_000) continue;
 
-        const anchorBlock = Math.max(1, latestNum - 15_000 - saltOffset);
+        // Round-6 CRIT-3 FIX: Epoch-invariant private historical anchor block!
+        // Derived strictly from (chain checkpoint + ISO week delta + secret localSaltHex), NEVER moving `latestNum`,
+        // so restarting the SDK across processes inside the same ISO week yields the EXACT SAME 10-block universe!
+        const ref = EPOCH_BLOCK_REF[this.network.key];
+        const weekDelta = Math.max(0, isoWeekOrdinal(this.epochId) - isoWeekOrdinal(ref.refEpoch));
+        const epochCeiling = Math.min(latestNum - 10_000, ref.refBlock + weekDelta * ref.approxBlocksPerWeek);
+        const anchorBlock = Math.max(1, epochCeiling - saltOffset);
         const blockBatch = Array.from({ length: 10 }, (_, offset) => ({
           jsonrpc: '2.0',
           id: 100 + offset,

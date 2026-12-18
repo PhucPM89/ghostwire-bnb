@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'GhostWire v2.3 — Nym 5-Hop Mixnet Firewall & k-Anonymous BNB Chain SDK',
+  title: 'GhostWire v2.4 — Nym 5-Hop Mixnet Firewall & k-Anonymous BNB Chain SDK',
   description:
     'Zero-Trust Cryptographically Attested, k-Anonymous Split-Circuit Nym Mixnet Engine & 9-Vector Fail-Closed Egress Firewall for BNB Chain wallets, dApps & AI agents.',
 };

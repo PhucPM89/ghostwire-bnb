@@ -1,4 +1,4 @@
-# GhostWire v2.3 — Red-Team Hardened Tri-Transport Smolmix (`mixFetch` + `mixDNS` + `MixWebSocket`), Zero-RPC CSP & k-Anonymous Split-Circuit Nym Mixnet Engine for BNB Chain
+# GhostWire v2.4 — Red-Team Hardened Tri-Transport Smolmix (`mixFetch` + `mixDNS` + `MixWebSocket`), Zero-RPC CSP & k-Anonymous Split-Circuit Nym Mixnet Engine for BNB Chain
 
 Built for **BNB Chain Privacy Hackathon — Track: Nym (Network Privacy for Wallets, Apps and Agents, `$10,000 USD`)**.
 
