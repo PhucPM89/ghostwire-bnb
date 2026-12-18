@@ -72,9 +72,9 @@ function isoWeekOrdinal(epochId: string): number {
 
 // Reference historical checkpoints per BNB chain (guarantees 100% restart-invariant anchorBlock per ISO week!)
 const EPOCH_BLOCK_REF: Record<BnbChainKey, { refEpoch: string; refBlock: number; approxBlocksPerWeek: number }> = {
-  bscTestnet: { refEpoch: '2026-W51', refBlock: 148_800_000, approxBlocksPerWeek: 750_000 },
-  bscMainnet: { refEpoch: '2026-W51', refBlock: 45_000_000, approxBlocksPerWeek: 200_000 },
-  opBnb: { refEpoch: '2026-W51', refBlock: 217_000_000, approxBlocksPerWeek: 600_000 },
+  'bsc-testnet': { refEpoch: '2026-W51', refBlock: 148_800_000, approxBlocksPerWeek: 750_000 },
+  'bsc-mainnet': { refEpoch: '2026-W51', refBlock: 45_000_000, approxBlocksPerWeek: 200_000 },
+  'opbnb-mainnet': { refEpoch: '2026-W51', refBlock: 217_000_000, approxBlocksPerWeek: 600_000 },
 };
 
 function assertTlsRpcUrl(rpcUrl: string, allowedProtocols: readonly string[] = ['https:', 'wss:']): URL {
