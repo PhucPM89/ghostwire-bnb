@@ -14,6 +14,7 @@ import {
   MixWebSocket,
   resolveBnbRpcsViaMixDns,
   subscribeBnbNewHeadsOverMixnet,
+  verifyEip1186AccountProof,
 } from '../dist/index.js';
 
 test('Red-Team v2.0 9-Vector Firewall blocks clearnet, ws:// downgrade, WebTransport & Trojan Nym-Gateway spoofing', async () => {
@@ -254,4 +255,71 @@ test('Round-6 Kill [CRIT-3 & HIGH-2]: ISO-8601 week epoch parity + persistedEoaP
   };
   assert.equal(isoWeek(d1), '2026-W53');
   assert.equal(isoWeek(d2), '2026-W53');
+});
+
+test('v3.0 BREAKTHROUGH: Live BSC Testnet & opBNB Testnet EIP-1186 MPT Proof Verification + 1-Wei & 1-Nonce Spoof Detection', async () => {
+  const rpcCall = async (url, method, params) => {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    const j = await res.json();
+    if (j.error) throw new Error(j.error.message);
+    return j.result;
+  };
+
+  // 1. Live BSC Testnet atomic batch (header + eth_getProof) + Cross-RPC stateRoot quorum check (PublicNode vs BNB Seed1!)
+  const target = '0xC98302d93a5F851bC31aFC75877432774B9938fF';
+  const batchRes = await fetch('https://bsc-testnet-rpc.publicnode.com', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify([
+      { jsonrpc: '2.0', id: 1, method: 'eth_getBlockByNumber', params: ['latest', false] },
+      { jsonrpc: '2.0', id: 2, method: 'eth_getProof', params: [target, [], 'latest'] },
+    ]),
+    signal: AbortSignal.timeout(15_000),
+  });
+  const batchJson = await batchRes.json();
+  const blkA = batchJson.find((x) => x.id === 1).result;
+  const proof = batchJson.find((x) => x.id === 2).result;
+  const blkB = await rpcCall('https://data-seed-prebsc-1-s1.bnbchain.org:8545', 'eth_getBlockByNumber', [blkA.number, false]);
+  assert.equal(blkA.hash, blkB.hash, 'Disjoint BSC Testnet RPCs must agree on blockHash');
+  assert.equal(blkA.stateRoot, blkB.stateRoot, 'Disjoint BSC Testnet RPCs must agree on stateRoot');
+
+  const verified = verifyEip1186AccountProof(target, blkA.stateRoot, proof);
+  assert.equal(verified.verified, true, `Expected live BSC Testnet MPT proof to pass, got: ${verified.reason}`);
+  assert.equal(verified.exists, true);
+  assert.ok(verified.balanceWei > 0n);
+  assert.ok(verified.proofDepth >= 4);
+
+  // Red-Team Attack A: Lying RPC / compromised Nym exit mutates balance by +1 wei -> MUST REJECT!
+  const spoofedBal = { ...proof, balance: '0x' + (BigInt(proof.balance) + 1n).toString(16) };
+  const resSpoofBal = verifyEip1186AccountProof(target, blkA.stateRoot, spoofedBal);
+  assert.equal(resSpoofBal.verified, false);
+  assert.ok(resSpoofBal.reason.includes('MPT_SPOOF_DETECTED'));
+
+  // Red-Team Attack B: Lying RPC mutates nonce by +1 -> MUST REJECT!
+  const spoofedNonce = { ...proof, nonce: '0x' + (BigInt(proof.nonce) + 1n).toString(16) };
+  const resSpoofNonce = verifyEip1186AccountProof(target, blkA.stateRoot, spoofedNonce);
+  assert.equal(resSpoofNonce.verified, false);
+
+  // Red-Team Attack C: Wrong stateRoot -> MUST REJECT!
+  const badRoot = '0x' + 'ab'.repeat(32);
+  const resBadRoot = verifyEip1186AccountProof(target, badRoot, proof);
+  assert.equal(resBadRoot.verified, false);
+  assert.ok(resBadRoot.reason.includes('MPT_NODE_HASH_MISMATCH'));
+
+  // 2. Live opBNB Testnet canonical non-existence proof (fresh 0-nonce EOA) + spoof detection!
+  const opBlk = await rpcCall('https://opbnb-testnet-rpc.bnbchain.org', 'eth_getBlockByNumber', ['latest', false]);
+  const opProof = await rpcCall('https://opbnb-testnet-rpc.bnbchain.org', 'eth_getProof', [target, [], opBlk.number]);
+  const opVerified = verifyEip1186AccountProof(target, opBlk.stateRoot, opProof);
+  assert.equal(opVerified.verified, true, `Expected live opBNB Testnet MPT proof to pass, got: ${opVerified.reason}`);
+  assert.equal(opVerified.balanceWei, 0n);
+
+  // Spoofing non-zero balance on an empty opBNB account MUST REJECT!
+  const opSpoof = { ...opProof, balance: '0x1' };
+  const opSpoofRes = verifyEip1186AccountProof(target, opBlk.stateRoot, opSpoof);
+  assert.equal(opSpoofRes.verified, false);
 });

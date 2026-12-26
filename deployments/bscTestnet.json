@@ -1,12 +1,22 @@
 {
   "network": "bscTestnet",
   "chainId": 97,
+  "version": "3.0.0",
   "deployer": "0xC98302d93a5F851bC31aFC75877432774B9938fF",
-  "deployedAt": "2026-12-17T16:01:53.878Z",
+  "deployedAt": "2026-12-26T09:29:10.121Z",
   "contracts": {
     "GhostWireRegistry": {
-      "address": "0x1286020f74074f3265293cBe86e6d0A6B62f6115",
-      "deployTxHash": "0x5befdf04ce62543dfa230767d67db7d8c9eaf1b2927e2bb7f041bbf4f59ab9cb"
+      "address": "0xA2d16ADa57F94AFB2B0d357c70d08c9b25dc8DC9",
+      "deployTxHash": "0xec7af4300bdb6eb8fec05bfe0be006a1e81044c3e9e7eff7a4650db3ed2ef3f7"
     }
+  },
+  "liveE2E": {
+    "attestationTxHash": "0xc4144ee149deec4fdf2f8e6024cd710587e9b213f9fb8d7392e0a54a58c3656b",
+    "verifiedBlockNumber": 150702963,
+    "mptStateRoot": "0x207ab15798ce9c7b7b7f49acb4b8a18e79bd03652895483c6f9af1f5ec2942b3",
+    "mptProofDepth": 8,
+    "crossRpcQuorum": 2,
+    "multiChainCount": 4,
+    "kAnonymity": 8
   }
 }

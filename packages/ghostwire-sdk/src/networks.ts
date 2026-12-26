@@ -1,4 +1,4 @@
-export type BnbChainKey = 'bsc-testnet' | 'bsc-mainnet' | 'opbnb-mainnet';
+export type BnbChainKey = 'bsc-testnet' | 'bsc-mainnet' | 'opbnb-testnet' | 'opbnb-mainnet';
 
 export interface BnbNetworkConfig {
   key: BnbChainKey;
@@ -6,10 +6,14 @@ export interface BnbNetworkConfig {
   name: string;
   symbol: string;
   explorerUrl: string;
-  /** Pool A: strictly reserved for k-anonymous state reads (eth_getBalance, eth_call, eth_getTransactionCount). */
+  /** Pool A: strictly reserved for k-anonymous state reads (eth_getProof, eth_getBalance, eth_call, eth_getTransactionCount). */
   readRpcPool: string[];
-  /** Pool B: STRICTLY DISJOINT RPC infrastructure reserved ONLY for raw signed tx broadcasts (eth_sendRawTransaction). */
+  /** Pool B: STRICTLY DISJOINT RPC infrastructure reserved for Cross-RPC Header Quorum & raw signed tx broadcasts. */
   broadcastRpcPool: string[];
+  /** Dedicated EIP-1186 eth_getProof-capable RPC endpoint inside Pool A. */
+  proofRpcUrl: string;
+  /** Independent header-quorum verifier RPC (disjoint host from proofRpcUrl). */
+  quorumHeaderRpcUrl: string;
 }
 
 export const BNB_NETWORKS: Record<BnbChainKey, BnbNetworkConfig> = {
@@ -19,15 +23,17 @@ export const BNB_NETWORKS: Record<BnbChainKey, BnbNetworkConfig> = {
     name: 'BNB Smart Chain Testnet',
     symbol: 'tBNB',
     explorerUrl: 'https://testnet.bscscan.com',
-    // Red-Team v2.0 Fix [CRITICAL-3]: 100% STRICTLY DISJOINT Pool A vs Pool B (zero overlapping hosts!)
     readRpcPool: [
       'https://bsc-testnet-rpc.publicnode.com',
       'https://data-seed-prebsc-1-s1.bnbchain.org:8545',
     ],
     broadcastRpcPool: [
+      'https://data-seed-prebsc-2-s1.bnbchain.org:8545',
       'https://bsc-testnet.drpc.org',
       'https://endpoints.omniatech.io/v1/bsc/testnet/public',
     ],
+    proofRpcUrl: 'https://bsc-testnet-rpc.publicnode.com',
+    quorumHeaderRpcUrl: 'https://data-seed-prebsc-1-s1.bnbchain.org:8545',
   },
   'bsc-mainnet': {
     key: 'bsc-mainnet',
@@ -43,6 +49,23 @@ export const BNB_NETWORKS: Record<BnbChainKey, BnbNetworkConfig> = {
       'https://bsc.drpc.org',
       'https://bsc-dataseed2.defibit.io',
     ],
+    proofRpcUrl: 'https://bsc-rpc.publicnode.com',
+    quorumHeaderRpcUrl: 'https://bsc-dataseed1.bnbchain.org',
+  },
+  'opbnb-testnet': {
+    key: 'opbnb-testnet',
+    chainId: 5611,
+    name: 'opBNB Testnet',
+    symbol: 'tBNB',
+    explorerUrl: 'https://testnet.opbnbscan.com',
+    readRpcPool: [
+      'https://opbnb-testnet-rpc.bnbchain.org',
+    ],
+    broadcastRpcPool: [
+      'https://opbnb-testnet.nodereal.io/v1/e9a36765eb8a40b9bd12e680a1fd2bc5',
+    ],
+    proofRpcUrl: 'https://opbnb-testnet-rpc.bnbchain.org',
+    quorumHeaderRpcUrl: 'https://opbnb-testnet-rpc.bnbchain.org',
   },
   'opbnb-mainnet': {
     key: 'opbnb-mainnet',
@@ -51,11 +74,13 @@ export const BNB_NETWORKS: Record<BnbChainKey, BnbNetworkConfig> = {
     symbol: 'BNB',
     explorerUrl: 'https://opbnbscan.com',
     readRpcPool: [
-      'https://opbnb-mainnet-rpc.bnbchain.org',
-    ],
-    broadcastRpcPool: [
       'https://opbnb-rpc.publicnode.com',
     ],
+    broadcastRpcPool: [
+      'https://opbnb-mainnet-rpc.bnbchain.org',
+    ],
+    proofRpcUrl: 'https://opbnb-rpc.publicnode.com',
+    quorumHeaderRpcUrl: 'https://opbnb-mainnet-rpc.bnbchain.org',
   },
 };
 

@@ -119,7 +119,7 @@ export async function GET(request: Request) {
         const hostname = n.description?.host_information?.hostname?.trim().toLowerCase() ?? '';
         const ips = n.description?.host_information?.ip_address ?? [];
 
-        // Red-Team v2.1 Fix [HIGH-1]: Strict public IP & non-RPC FQDN filtering for bonded declared_role.entry === true
+        // Red-Team v3.0 Fix [HIGH-1]: Strict public IP & non-RPC FQDN filtering for bonded declared_role.entry === true
         if (
           isEntry &&
           hostname &&

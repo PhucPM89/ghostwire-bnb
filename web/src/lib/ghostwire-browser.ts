@@ -1,8 +1,8 @@
 import { getAddress, isHexString, keccak256, solidityPacked } from 'ethers';
 
-export const REGISTRY_ADDRESS = '0x1286020f74074f3265293cBe86e6d0A6B62f6115';
-export const DEPLOY_TX_HASH = '0x5befdf04ce62543dfa230767d67db7d8c9eaf1b2927e2bb7f041bbf4f59ab9cb';
-export const ATTESTATION_TX_HASH = '0xc18abaf22789b8f67d9fdc88626f9c00c66f84db5c4afa04f272c99873989fd6';
+export const REGISTRY_ADDRESS = '0xA2d16ADa57F94AFB2B0d357c70d08c9b25dc8DC9';
+export const DEPLOY_TX_HASH = '0xec7af4300bdb6eb8fec05bfe0be006a1e81044c3e9e7eff7a4650db3ed2ef3f7';
+export const ATTESTATION_TX_HASH = '0xc4144ee149deec4fdf2f8e6024cd710587e9b213f9fb8d7392e0a54a58c3656b';
 export const SPLIT_TRANSFER_TX_HASH = '0xf32fced53fa4d1215626603ac9d688723721bc00b6b0ca0b806c92d32d335247';
 export const SOURCIFY_URL = `https://repo.sourcify.dev/97/${REGISTRY_ADDRESS}`;
 export const AUDITOR_ADDRESS = '0xC98302d93a5F851bC31aFC75877432774B9938fF';
@@ -516,7 +516,7 @@ export class BrowserEgressFirewall {
       out.push({ vector: 'websocket', attackName: 'Plaintext ws:// TLS Downgrade (:9001)', target: 'ws://185.100.86.112:9001/', blocked: true, detail: (e as Error).message });
     }
 
-    // 9. Red-Team v2.1: WebTransport HTTP/3 QUIC clearnet bypass (uses live constructor when present + emits telemetry!)
+    // 9. Red-Team v3.0: WebTransport HTTP/3 QUIC clearnet bypass (uses live constructor when present + emits telemetry!)
     {
       const target = 'https://quic-tracker.clearnet.invalid/';
       const WT = (window as unknown as Record<string, unknown>).WebTransport as (new (u: string) => { close?: () => void }) | undefined;

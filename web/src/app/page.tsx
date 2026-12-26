@@ -953,7 +953,7 @@ export default function GhostWireDashboard() {
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="font-bold text-lg tracking-tight text-white">GhostWire</span>
                 <span className="text-[11px] mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                  v2.4 · RED-TEAM HARDENED TRI-TRANSPORT
+                  v3.0 · RED-TEAM HARDENED TRI-TRANSPORT
                 </span>
                 <span className="text-[11px] mono px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
                   BSC 97 / 56 / opBNB 204
@@ -1295,7 +1295,7 @@ export default function GhostWireDashboard() {
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="max-w-3xl space-y-1.5">
                   <div className="text-xs mono uppercase tracking-wider text-cyan-400">
-                    v2.4 Full Tri-Transport Smolmix Stack (mixFetch + mixDNS + MixWebSocket)
+                    v3.0 Full Tri-Transport Smolmix Stack (mixFetch + mixDNS + MixWebSocket)
                   </div>
                   <h2 className="font-semibold text-white text-lg">
                     Live DNS-over-Mixnet (<code className="mono text-emerald-300">mixDNS</code>) &amp; Real-Time BSC <code className="mono text-cyan-300">eth_subscribe(&quot;newHeads&quot;)</code> via <code className="mono text-cyan-300">MixWebSocket</code>
@@ -1633,7 +1633,7 @@ export default function GhostWireDashboard() {
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="max-w-3xl space-y-1.5">
                   <div className="text-xs mono uppercase tracking-wider text-cyan-400">
-                    v2.4 Live In-Browser Split-Circuit Verification (Zero Gas Needed)
+                    v3.0 Live In-Browser Split-Circuit Verification (Zero Gas Needed)
                   </div>
                   <h3 className="text-lg font-bold text-white">
                     Air-Gapped Offline EIP-712 v2 Signing + Disjoint Pool B Verification over Nym Mixnet
@@ -1713,7 +1713,7 @@ export default function GhostWireDashboard() {
               <div className="grid md:grid-cols-3 gap-3 text-xs">
                 {[
                   {
-                    title: '1. Deploy GhostWireRegistry v2.1',
+                    title: '1. Deploy GhostWireRegistry v3.0',
                     hash: DEPLOY_TX_HASH,
                     sub: 'Exact-Match Verified · Per-Auditor Replay Protection + Fork-Safe EIP-712 v2',
                   },
@@ -1809,7 +1809,7 @@ export default function GhostWireDashboard() {
             {/* 12-Fix Pre-Deploy & Red-Team Security Audit Table */}
             <div className="rounded-2xl bg-[#0d1220] border border-slate-800 p-5 space-y-3">
               <h2 className="font-semibold text-white text-lg">
-                Security Audit &amp; v2.4 Red-Team Hardening Record (18 Real Fixes · 13/13 Hardhat + 7/7 SDK Tests PASS)
+                Security Audit &amp; v3.0 Red-Team Hardening Record (18 Real Fixes · 13/13 Hardhat + 7/7 SDK Tests PASS)
               </h2>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs border-collapse">

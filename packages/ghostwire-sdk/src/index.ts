@@ -5,6 +5,7 @@ export * from './topology-verifier.js';
 export * from './split-circuit-provider.js';
 export * from './routing-report.js';
 export * from './tri-transport.js';
+export * from './mpt-verifier.js';
 export {
   mixFetch,
   mixGetUrl,

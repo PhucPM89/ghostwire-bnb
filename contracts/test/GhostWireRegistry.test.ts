@@ -14,11 +14,15 @@ const ATTESTATION_TYPES = {
     { name: 'flowCount', type: 'uint8' },
     { name: 'leakCount', type: 'uint8' },
     { name: 'kAnonymity', type: 'uint8' },
+    { name: 'mptStateRoot', type: 'bytes32' },
+    { name: 'crossRpcQuorum', type: 'uint8' },
+    { name: 'multiChainCount', type: 'uint8' },
+    { name: 'mptProofVerified', type: 'bool' },
     { name: 'transcriptHash', type: 'bytes32' },
   ],
 };
 
-describe('GhostWireRegistry v2.0 — Red-Team Hardened Adversarial Security & EIP-712 Tests', () => {
+describe('GhostWireRegistry v3.0 — Zero-Trust EIP-712 Nym + k-Anon EIP-1186 MPT & Cross-RPC Quorum Tests', () => {
   async function deployFixture() {
     const [deployer, auditor, relayer, recipient, attacker] = await ethers.getSigners();
     const Factory = await ethers.getContractFactory('GhostWireRegistry');
@@ -29,7 +33,7 @@ describe('GhostWireRegistry v2.0 — Red-Team Hardened Adversarial Security & EI
 
     const domain = {
       name: 'GhostWireRegistry',
-      version: '2',
+      version: '3',
       chainId,
       verifyingContract: addr,
     };
@@ -58,6 +62,10 @@ describe('GhostWireRegistry v2.0 — Red-Team Hardened Adversarial Security & EI
       flowCount: 4,
       leakCount: 0,
       kAnonymity: 8,
+      mptStateRoot: ethers.keccak256(ethers.toUtf8Bytes('bsc-quorum-state-root-' + tag)),
+      crossRpcQuorum: 2,
+      multiChainCount: 3,
+      mptProofVerified: true,
       transcriptHash: ethers.keccak256(ethers.toUtf8Bytes(tag)),
     };
   }
@@ -244,6 +252,44 @@ describe('GhostWireRegistry v2.0 — Red-Team Hardened Adversarial Security & EI
     await expect(registry.connect(auditor).recordRoutingAttestation(victimInput, victimSig)).to.emit(
       registry,
       'RoutingAttested'
+    );
+  });
+
+  it('14. [v3.0 BREAKTHROUGH] Rejects unverified EIP-1186 MPT state proof (mptProofVerified=false or zero stateRoot)', async () => {
+    const { registry, domain, auditor } = await deployFixture();
+    const noMpt = await buildValidAttestation(registry, auditor.address, 'no-mpt');
+    noMpt.mptProofVerified = false;
+    const sig1 = await auditor.signTypedData(domain, ATTESTATION_TYPES, noMpt);
+    await expect(registry.connect(auditor).recordRoutingAttestation(noMpt, sig1)).to.be.revertedWithCustomError(
+      registry,
+      'MptProofNotVerified'
+    );
+
+    const zeroRoot = await buildValidAttestation(registry, auditor.address, 'zero-root');
+    zeroRoot.mptStateRoot = ethers.ZeroHash;
+    const sig2 = await auditor.signTypedData(domain, ATTESTATION_TYPES, zeroRoot);
+    await expect(registry.connect(auditor).recordRoutingAttestation(zeroRoot, sig2)).to.be.revertedWithCustomError(
+      registry,
+      'MptProofNotVerified'
+    );
+  });
+
+  it('15. [v3.0 BREAKTHROUGH] Rejects single-RPC attestation (crossRpcQuorum < 2) or zero multiChainCount', async () => {
+    const { registry, domain, auditor } = await deployFixture();
+    const lowQ = await buildValidAttestation(registry, auditor.address, 'low-quorum');
+    lowQ.crossRpcQuorum = 1;
+    const sig1 = await auditor.signTypedData(domain, ATTESTATION_TYPES, lowQ);
+    await expect(registry.connect(auditor).recordRoutingAttestation(lowQ, sig1)).to.be.revertedWithCustomError(
+      registry,
+      'InsufficientRpcQuorum'
+    );
+
+    const zeroChain = await buildValidAttestation(registry, auditor.address, 'zero-chain');
+    zeroChain.multiChainCount = 0;
+    const sig2 = await auditor.signTypedData(domain, ATTESTATION_TYPES, zeroChain);
+    await expect(registry.connect(auditor).recordRoutingAttestation(zeroChain, sig2)).to.be.revertedWithCustomError(
+      registry,
+      'InvalidMultiChainCount'
     );
   });
 });

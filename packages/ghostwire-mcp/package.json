@@ -1,0 +1,13 @@
+{
+  "name": "@ghostwire/bnb-nym-mcp",
+  "version": "3.0.0",
+  "type": "module",
+  "description": "Fail-closed Nym 5-hop Sphinx mixnet + k-Anonymous EIP-1186 MPT State-Proof MCP Server for BNB Chain & opBNB AI Agents",
+  "bin": {
+    "ghostwire-mcp": "./src/server.mjs"
+  },
+  "scripts": {
+    "start": "node ./src/server.mjs",
+    "test": "node --test ./test/mcp.test.mjs"
+  }
+}

@@ -3,15 +3,15 @@ import { ethers } from 'ethers';
 
 export const dynamic = 'force-dynamic';
 
-const GHOSTWIRE_REGISTRY_ADDRESS = '0x1286020f74074f3265293cBe86e6d0A6B62f6115';
+const GHOSTWIRE_REGISTRY_ADDRESS = '0xA2d16ADa57F94AFB2B0d357c70d08c9b25dc8DC9';
 const PRIMARY_AUDITOR = '0xC98302d93a5F851bC31aFC75877432774B9938fF';
 
 const REGISTRY_ABI = [
   'function attestationCount() external view returns (uint256)',
   'function splitTransferCount() external view returns (uint256)',
   'function getLiveChallenge() external view returns (uint256 challengeBlockNumber, bytes32 challengeBlockHash)',
-  'function getRecentAttestations(uint256 maxCount) external view returns (tuple(uint256 id,address auditor,address submitter,uint256 nonce,uint256 challengeBlockNumber,bytes32 challengeBlockHash,bytes32 clearnetIpHash,bytes32 exitIpHash,uint32 nymNodeId,uint8 flowCount,uint8 kAnonymity,bytes32 transcriptHash,uint64 recordedAt)[])',
-  'function getAttestationsByAuditor(address auditor, uint256 maxCount) external view returns (tuple(uint256 id,address auditor,address submitter,uint256 nonce,uint256 challengeBlockNumber,bytes32 challengeBlockHash,bytes32 clearnetIpHash,bytes32 exitIpHash,uint32 nymNodeId,uint8 flowCount,uint8 kAnonymity,bytes32 transcriptHash,uint64 recordedAt)[])',
+  'function getRecentAttestations(uint256 maxCount) external view returns (tuple(uint256 id,address auditor,address submitter,uint256 nonce,uint256 challengeBlockNumber,bytes32 challengeBlockHash,bytes32 clearnetIpHash,bytes32 exitIpHash,uint32 nymNodeId,uint8 flowCount,uint8 kAnonymity,bytes32 mptStateRoot,uint8 crossRpcQuorum,uint8 multiChainCount,bool mptProofVerified,bytes32 transcriptHash,uint64 recordedAt)[])',
+  'function getAttestationsByAuditor(address auditor, uint256 maxCount) external view returns (tuple(uint256 id,address auditor,address submitter,uint256 nonce,uint256 challengeBlockNumber,bytes32 challengeBlockHash,bytes32 clearnetIpHash,bytes32 exitIpHash,uint32 nymNodeId,uint8 flowCount,uint8 kAnonymity,bytes32 mptStateRoot,uint8 crossRpcQuorum,uint8 multiChainCount,bool mptProofVerified,bytes32 transcriptHash,uint64 recordedAt)[])',
 ];
 
 const RPCS = [
@@ -56,6 +56,10 @@ export async function GET() {
         nymNodeId: Number(r.nymNodeId),
         flowCount: Number(r.flowCount),
         kAnonymity: Number(r.kAnonymity),
+        mptStateRoot: String(r.mptStateRoot),
+        crossRpcQuorum: Number(r.crossRpcQuorum),
+        multiChainCount: Number(r.multiChainCount),
+        mptProofVerified: Boolean(r.mptProofVerified),
         transcriptHash: String(r.transcriptHash),
         recordedAt: Number(r.recordedAt),
       });

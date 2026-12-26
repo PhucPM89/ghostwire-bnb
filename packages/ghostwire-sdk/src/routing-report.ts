@@ -59,6 +59,10 @@ export const GHOSTWIRE_EIP712_TYPES = {
     { name: 'flowCount', type: 'uint8' },
     { name: 'leakCount', type: 'uint8' },
     { name: 'kAnonymity', type: 'uint8' },
+    { name: 'mptStateRoot', type: 'bytes32' },
+    { name: 'crossRpcQuorum', type: 'uint8' },
+    { name: 'multiChainCount', type: 'uint8' },
+    { name: 'mptProofVerified', type: 'bool' },
     { name: 'transcriptHash', type: 'bytes32' },
   ],
 };
