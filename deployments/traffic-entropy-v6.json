@@ -1,0 +1,36 @@
+{
+  "version": "6.0.0",
+  "generatedAt": "2026-12-26T16:13:42.162Z",
+  "samples": 100,
+  "methodsTested": [
+    "eth_blockNumber",
+    "eth_getBalance",
+    "eth_getProof(k=8)",
+    "eth_sendRawTransaction"
+  ],
+  "bucketBytes": 4096,
+  "plainRpcWireSize": {
+    "n": 100,
+    "min": 63,
+    "max": 710,
+    "mean": 358.57,
+    "stdDev": 275.0755,
+    "shannonBits": 3.121
+  },
+  "ghostWirePaddedEnvelope": {
+    "n": 100,
+    "min": 4096,
+    "max": 4096,
+    "mean": 4096,
+    "stdDev": 0,
+    "shannonBits": 0
+  },
+  "lengthLeakageBits": 0,
+  "poissonTimingCover": {
+    "targetMeanMs": 180,
+    "observedMeanMs": 155.27,
+    "observedStdDevMs": 147.49,
+    "coefficientOfVariation": 0.95
+  },
+  "verdict": "ZERO_VARIANCE_PROVEN"
+}

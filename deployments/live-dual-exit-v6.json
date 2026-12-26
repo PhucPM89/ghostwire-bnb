@@ -1,0 +1,71 @@
+{
+  "version": "6.0.0",
+  "registryV4": "0x7ae3a3615Fdc76b7089c0339ec0A9A3A78f53632",
+  "generatedAtIso": "2026-12-26T16:27:22.901Z",
+  "clearnetIpRedacted": "117.5.x.x (redacted)",
+  "dualExitStrictlyDisjoint": true,
+  "onChainEnforcedV4": true,
+  "totalUnauthorizedClearnetSockets": 0,
+  "circuitA": {
+    "role": "circuitA_read_proof_erc8004",
+    "bootMs": 8526,
+    "exitIp": "91.226.227.188",
+    "exitNode": {
+      "nodeId": 3274,
+      "iprAddress": "7794kF4Qa5cANHyCTKp9NvhdfvCPH8CuHp1qfsQg4vqh.6qZr1kaNnGNKCpFpwbRb27ff9XZvb4k1qhwyksHj1zx9@DpiRwg9TeB2xcBLpvm8d6vaeiXkGJoeJ5iWpSoCAM9Ky",
+      "ip": "91.226.227.188",
+      "location": "NL",
+      "hostname": "node-16.privacymeow.fyi",
+      "ed25519Key": "DpiRwg9TeB2xcBLpvm8d6vaeiXkGJoeJ5iWpSoCAM9Ky"
+    },
+    "postBootClearnetSockets": 0,
+    "mpt": {
+      "blockNumber": 150758371,
+      "stateRoot": "0xed59188d987ab576041df33707011c7ae1a9408ef1e0628ef82cf28af69cd8f1",
+      "verified": true,
+      "proofDepth": 8,
+      "crossRpcQuorumAgreed": true,
+      "totalMixnetMs": 37387
+    },
+    "erc8004": {
+      "registry": "0x8004A818BFB912233c491871b3d84c89A494BD9e",
+      "deployed": true,
+      "bytecodeBytes": 130,
+      "name": "AgentIdentity",
+      "symbol": "AGENT",
+      "cardKeccak256": "0xd2472241827b140d6c92e752535a547bbdb0fcba349b10567e986bb8a3871ebe",
+      "e2eX25519AesGcmVerified": true,
+      "e2eCipherCommitment": "0x6a54ca6e5afc428ffe68a266ffdeb7fdab90faa495150b01e4059383754bd28e"
+    },
+    "challengeBlockNumber": 150758392,
+    "challengeBlockHash": "0x99229293b4db0b22e23a3b7dc462508869122c0af233ca2ae4db207c961a473d",
+    "auditorNonce": 0
+  },
+  "circuitB": {
+    "role": "circuitB_broadcast_only",
+    "bootMs": 7231,
+    "exitIp": "128.127.180.224",
+    "exitNode": {
+      "nodeId": 2950,
+      "iprAddress": "JDzvfCrkjYo4FFP2mR6uJrMEjQqGhZSHi7UrXdaeQxsM.FgcumBakaAcme7K1jTg6AZCAMMbRouwnstfpfxg8w9U8@HQ6ppDFwJD5tyKzGwKv79pzeYajmyKgAtGnLft5hZyMY",
+      "ip": "128.127.180.224",
+      "location": "CA",
+      "hostname": "stake-16.turquoiselab.io",
+      "ed25519Key": "HQ6ppDFwJD5tyKzGwKv79pzeYajmyKgAtGnLft5hZyMY"
+    },
+    "postBootClearnetSockets": 0,
+    "dualExitStrictlyDisjoint": true,
+    "onChainEnforcedV4": true,
+    "attestationBroadcast": {
+      "txHash": "0x652b4659ab0a2c2bb7cb3c85f5411b0e47b5c1f025f3ed3de7fd43358bf54f34",
+      "from": "0xC98302d93a5F851bC31aFC75877432774B9938fF",
+      "to": "0x7ae3a3615Fdc76b7089c0339ec0A9A3A78f53632",
+      "nonceReadEndpoint": "https://bsc-testnet-rpc.publicnode.com",
+      "broadcastEndpoint": "https://data-seed-prebsc-2-s1.bnbchain.org:8545",
+      "endpointsDisjoint": true,
+      "poissonDelayMs": 80,
+      "broadcastMixnetMs": 6941
+    },
+    "transcriptHash": "0x6e492735f471052ad683c0cb178fcfd80b08512e061ccbf59b09b2745f1d1a9a"
+  }
+}

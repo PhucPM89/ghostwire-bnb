@@ -1,8 +1,8 @@
 import { getAddress, isHexString, keccak256, solidityPacked } from 'ethers';
 
-export const REGISTRY_ADDRESS = '0xA2d16ADa57F94AFB2B0d357c70d08c9b25dc8DC9';
-export const DEPLOY_TX_HASH = '0xec7af4300bdb6eb8fec05bfe0be006a1e81044c3e9e7eff7a4650db3ed2ef3f7';
-export const ATTESTATION_TX_HASH = '0x152ec6a70dfc301c8202d37239be6e1a003e08e2282aa6b259f98a5bb14088c8';
+export const REGISTRY_ADDRESS = '0x7ae3a3615Fdc76b7089c0339ec0A9A3A78f53632';
+export const DEPLOY_TX_HASH = '0x15ffa8bbc8b48da16d04479b7552ec7714830c0bba529261289d3ac8df1a7b87';
+export const ATTESTATION_TX_HASH = '0x652b4659ab0a2c2bb7cb3c85f5411b0e47b5c1f025f3ed3de7fd43358bf54f34';
 export const SPLIT_TRANSFER_TX_HASH = '0x7a567f6edf2fb3beda39f84790f1c8c5f67b2ff75f47a7881813060fcae29d2e';
 export const SOURCIFY_URL = `https://repo.sourcify.dev/97/${REGISTRY_ADDRESS}`;
 export const AUDITOR_ADDRESS = '0xC98302d93a5F851bC31aFC75877432774B9938fF';

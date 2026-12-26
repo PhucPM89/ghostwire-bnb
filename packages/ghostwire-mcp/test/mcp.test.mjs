@@ -1,19 +1,57 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { handleMcpRequest, MCP_PROTOCOL_VERSION, SERVER_INFO } from '../src/server.mjs';
+import { generateE2EAgentKeyPair } from '../../ghostwire-sdk/dist/index.js';
 
-test('GhostWire v3.0 BNB AI Agent MCP Server: initialize, tools/list, multi-chain topology & offline MPT verification', async () => {
+test('GhostWire v6.0 BNB AI Agent MCP Server: 8 tools incl. X25519 E2E Seal/Open, ERC-8004, multi-chain & MPT', async () => {
   const init = await handleMcpRequest({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
   assert.equal(init.result.protocolVersion, MCP_PROTOCOL_VERSION);
   assert.equal(init.result.serverInfo.name, SERVER_INFO.name);
 
   const list = await handleMcpRequest({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} });
   const names = list.result.tools.map((t) => t.name);
+  assert.equal(names.length, 8);
   assert.ok(names.includes('ghostwire_verified_account'));
   assert.ok(names.includes('ghostwire_verify_mpt_proof'));
   assert.ok(names.includes('ghostwire_firewall_status'));
   assert.ok(names.includes('ghostwire_build_erc8004_nym_card'));
   assert.ok(names.includes('ghostwire_resolve_erc8004_agent'));
+  assert.ok(names.includes('ghostwire_seal_agent_call'));
+  assert.ok(names.includes('ghostwire_open_agent_call'));
+
+  // Test E2E X25519 + AES-256-GCM Seal -> Open roundtrip via MCP
+  const kp = await generateE2EAgentKeyPair();
+  const sealedRes = await handleMcpRequest({
+    jsonrpc: '2.0',
+    id: 6,
+    method: 'tools/call',
+    params: {
+      name: 'ghostwire_seal_agent_call',
+      arguments: {
+        recipientPublicKeyHex: kp.publicKeyRawHex,
+        payload: JSON.stringify({ action: 'swap', maxSlippageBps: 25 }),
+        aad: 'erc8004:bsc:42',
+      },
+    },
+  });
+  assert.equal(sealedRes.result.isError, false);
+  const { envelope } = JSON.parse(sealedRes.result.content[0].text);
+  const openedRes = await handleMcpRequest({
+    jsonrpc: '2.0',
+    id: 7,
+    method: 'tools/call',
+    params: {
+      name: 'ghostwire_open_agent_call',
+      arguments: {
+        recipientPrivateKeyHex: kp.privateKeyPkcs8Hex,
+        envelope,
+      },
+    },
+  });
+  assert.equal(openedRes.result.isError, false);
+  const opened = JSON.parse(openedRes.result.content[0].text);
+  assert.equal(opened.authenticated, true);
+  assert.equal(JSON.parse(opened.plaintext).action, 'swap');
 
   const ercCard = await handleMcpRequest({
     jsonrpc: '2.0',

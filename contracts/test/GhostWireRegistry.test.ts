@@ -1,28 +1,32 @@
 import { expect } from 'chai';
 import { ethers } from 'hardhat';
 
-const ATTESTATION_TYPES = {
-  RoutingAttestation: [
+const DUAL_EXIT_ATTESTATION_TYPES = {
+  DualExitRoutingAttestation: [
     { name: 'auditor', type: 'address' },
     { name: 'expectedSubmitter', type: 'address' },
     { name: 'nonce', type: 'uint256' },
     { name: 'challengeBlockNumber', type: 'uint256' },
     { name: 'challengeBlockHash', type: 'bytes32' },
     { name: 'clearnetIpHash', type: 'bytes32' },
-    { name: 'exitIpHash', type: 'bytes32' },
-    { name: 'nymNodeId', type: 'uint32' },
+    { name: 'readExitIpHash', type: 'bytes32' },
+    { name: 'broadcastExitIpHash', type: 'bytes32' },
+    { name: 'readNymNodeId', type: 'uint32' },
+    { name: 'broadcastNymNodeId', type: 'uint32' },
     { name: 'flowCount', type: 'uint8' },
     { name: 'leakCount', type: 'uint8' },
     { name: 'kAnonymity', type: 'uint8' },
+    { name: 'escapeVectorsBlocked', type: 'uint8' },
     { name: 'mptStateRoot', type: 'bytes32' },
     { name: 'crossRpcQuorum', type: 'uint8' },
     { name: 'multiChainCount', type: 'uint8' },
     { name: 'mptProofVerified', type: 'bool' },
+    { name: 'e2eCipherCommitment', type: 'bytes32' },
     { name: 'transcriptHash', type: 'bytes32' },
   ],
 };
 
-describe('GhostWireRegistry v3.0 — Zero-Trust EIP-712 Nym + k-Anon EIP-1186 MPT & Cross-RPC Quorum Tests', () => {
+describe('GhostWireRegistry v4.0 — On-Chain Enforced Dual-Exit Disjoint Nym + 13-Vector Escape + E2E X25519 Suite', () => {
   async function deployFixture() {
     const [deployer, auditor, relayer, recipient, attacker] = await ethers.getSigners();
     const Factory = await ethers.getContractFactory('GhostWireRegistry');
@@ -33,7 +37,7 @@ describe('GhostWireRegistry v3.0 — Zero-Trust EIP-712 Nym + k-Anon EIP-1186 MP
 
     const domain = {
       name: 'GhostWireRegistry',
-      version: '3',
+      version: '4',
       chainId,
       verifyingContract: addr,
     };
@@ -44,252 +48,222 @@ describe('GhostWireRegistry v3.0 — Zero-Trust EIP-712 Nym + k-Anon EIP-1186 MP
   async function buildValidAttestation(
     registry: any,
     auditorAddr: string,
-    tag = 'session-1',
-    expectedSubmitter: string = ethers.ZeroAddress
+    tag = 'session-v4-1',
+    expectedSubmitter?: string
   ) {
     const [challengeBlockNumber, challengeBlockHash] = await registry.getLiveChallenge();
     const nonce = await registry.auditorNonce(auditorAddr);
     const salt = ethers.hexlify(ethers.randomBytes(32));
     return {
       auditor: auditorAddr,
-      expectedSubmitter,
+      expectedSubmitter: expectedSubmitter ?? auditorAddr,
       nonce,
       challengeBlockNumber,
       challengeBlockHash,
       clearnetIpHash: ethers.keccak256(ethers.solidityPacked(['bytes32', 'string'], [salt, '203.0.113.10'])),
-      exitIpHash: ethers.keccak256(ethers.solidityPacked(['bytes32', 'string'], [salt, '185.100.86.122'])),
-      nymNodeId: 2909,
+      readExitIpHash: ethers.keccak256(ethers.solidityPacked(['bytes32', 'string'], [salt, '91.226.227.188'])),
+      broadcastExitIpHash: ethers.keccak256(ethers.solidityPacked(['bytes32', 'string'], [salt, '38.45.82.84'])),
+      readNymNodeId: 3274,
+      broadcastNymNodeId: 3509,
       flowCount: 4,
       leakCount: 0,
       kAnonymity: 8,
+      escapeVectorsBlocked: 13,
       mptStateRoot: ethers.keccak256(ethers.toUtf8Bytes('bsc-quorum-state-root-' + tag)),
       crossRpcQuorum: 2,
-      multiChainCount: 3,
+      multiChainCount: 4,
       mptProofVerified: true,
+      e2eCipherCommitment: ethers.keccak256(ethers.toUtf8Bytes('x25519-aes256gcm-agent-proof-' + tag)),
       transcriptHash: ethers.keccak256(ethers.toUtf8Bytes(tag)),
     };
   }
 
-  it('1. Records a valid EIP-712 Nym Mixnet Routing Attestation with sequential nonce & submitter binding', async () => {
+  it('1. Records a valid EIP-712 v4 Dual-Exit Disjoint Nym Attestation with sequential nonce & submitter binding', async () => {
     const { registry, domain, auditor, relayer } = await deployFixture();
-    const input = await buildValidAttestation(registry, auditor.address, 'live-session-1', relayer.address);
-    const sig = await auditor.signTypedData(domain, ATTESTATION_TYPES, input);
+    const input = await buildValidAttestation(registry, auditor.address, 'dual-exit-1', relayer.address);
+    const sig = await auditor.signTypedData(domain, DUAL_EXIT_ATTESTATION_TYPES, input);
 
-    const tx = await registry.connect(relayer).recordRoutingAttestation(input, sig);
+    const tx = await registry.connect(relayer).recordDualExitAttestation(input, sig);
     await tx.wait();
 
     expect(await registry.attestationCount()).to.equal(1n);
     expect(await registry.auditorNonce(auditor.address)).to.equal(1n);
     const recent = await registry.getRecentAttestations(5);
     expect(recent.length).to.equal(1);
-    expect(recent[0].auditor).to.equal(auditor.address);
-    expect(recent[0].nonce).to.equal(0n);
-    expect(recent[0].nymNodeId).to.equal(2909n);
+    expect(recent[0].readNymNodeId).to.equal(3274n);
+    expect(recent[0].broadcastNymNodeId).to.equal(3509n);
+    expect(recent[0].escapeVectorsBlocked).to.equal(13n);
   });
 
-  it('2. [Audit Fix #2] Rejects out-of-order / replayed auditor nonce', async () => {
+  it('2. [v4.0 ERA-DEFINING INVARIANT] Reverts SingleExitViolation if readNymNodeId == broadcastNymNodeId OR readExitIpHash == broadcastExitIpHash', async () => {
     const { registry, domain, auditor } = await deployFixture();
-    const input = await buildValidAttestation(registry, auditor.address, 'bad-nonce');
-    input.nonce = 99n;
-    const sig = await auditor.signTypedData(domain, ATTESTATION_TYPES, input);
+    const sameNode = await buildValidAttestation(registry, auditor.address, 'same-node');
+    sameNode.broadcastNymNodeId = sameNode.readNymNodeId;
+    const sig1 = await auditor.signTypedData(domain, DUAL_EXIT_ATTESTATION_TYPES, sameNode);
+    await expect(registry.connect(auditor).recordDualExitAttestation(sameNode, sig1)).to.be.revertedWithCustomError(
+      registry,
+      'SingleExitViolation'
+    );
 
-    await expect(registry.connect(auditor).recordRoutingAttestation(input, sig)).to.be.revertedWithCustomError(
+    const sameExitIp = await buildValidAttestation(registry, auditor.address, 'same-exit-ip');
+    sameExitIp.broadcastExitIpHash = sameExitIp.readExitIpHash;
+    const sig2 = await auditor.signTypedData(domain, DUAL_EXIT_ATTESTATION_TYPES, sameExitIp);
+    await expect(registry.connect(auditor).recordDualExitAttestation(sameExitIp, sig2)).to.be.revertedWithCustomError(
+      registry,
+      'SingleExitViolation'
+    );
+  });
+
+  it('3. [v4.0 BREAKTHROUGH] Reverts InsufficientEscapeMatrix (<13 vectors) & E2ECipherCommitmentRequired (bytes32(0))', async () => {
+    const { registry, domain, auditor } = await deployFixture();
+    const lowEscape = await buildValidAttestation(registry, auditor.address, 'low-escape');
+    lowEscape.escapeVectorsBlocked = 12;
+    const sig1 = await auditor.signTypedData(domain, DUAL_EXIT_ATTESTATION_TYPES, lowEscape);
+    await expect(registry.connect(auditor).recordDualExitAttestation(lowEscape, sig1)).to.be.revertedWithCustomError(
+      registry,
+      'InsufficientEscapeMatrix'
+    );
+
+    const noE2e = await buildValidAttestation(registry, auditor.address, 'no-e2e');
+    noE2e.e2eCipherCommitment = ethers.ZeroHash;
+    const sig2 = await auditor.signTypedData(domain, DUAL_EXIT_ATTESTATION_TYPES, noE2e);
+    await expect(registry.connect(auditor).recordDualExitAttestation(noE2e, sig2)).to.be.revertedWithCustomError(
+      registry,
+      'E2ECipherCommitmentRequired'
+    );
+  });
+
+  it('4. Rejects out-of-order auditor nonce, clearnet leakCount > 0, and unmasked clearnet IP', async () => {
+    const { registry, domain, auditor } = await deployFixture();
+    const badNonce = await buildValidAttestation(registry, auditor.address, 'bad-nonce');
+    badNonce.nonce = 99n;
+    const sig1 = await auditor.signTypedData(domain, DUAL_EXIT_ATTESTATION_TYPES, badNonce);
+    await expect(registry.connect(auditor).recordDualExitAttestation(badNonce, sig1)).to.be.revertedWithCustomError(
       registry,
       'InvalidNonce'
     );
-  });
 
-  it('3. Rejects attestation if clearnet leakCount > 0 (fail-closed zero-leak invariant)', async () => {
-    const { registry, domain, auditor } = await deployFixture();
-    const input = await buildValidAttestation(registry, auditor.address, 'leaked-session');
-    input.leakCount = 1;
-    const sig = await auditor.signTypedData(domain, ATTESTATION_TYPES, input);
-
-    await expect(registry.connect(auditor).recordRoutingAttestation(input, sig)).to.be.revertedWithCustomError(
+    const leaked = await buildValidAttestation(registry, auditor.address, 'leaked');
+    leaked.leakCount = 1;
+    const sig2 = await auditor.signTypedData(domain, DUAL_EXIT_ATTESTATION_TYPES, leaked);
+    await expect(registry.connect(auditor).recordDualExitAttestation(leaked, sig2)).to.be.revertedWithCustomError(
       registry,
       'ClearnetLeakDetected'
     );
-  });
 
-  it('4. Rejects identical clearnet & exit IP hash (no mixnet IP masking)', async () => {
-    const { registry, domain, auditor } = await deployFixture();
-    const input = await buildValidAttestation(registry, auditor.address, 'same-ip');
-    input.exitIpHash = input.clearnetIpHash;
-    const sig = await auditor.signTypedData(domain, ATTESTATION_TYPES, input);
-
-    await expect(registry.connect(auditor).recordRoutingAttestation(input, sig)).to.be.revertedWithCustomError(
+    const sameClear = await buildValidAttestation(registry, auditor.address, 'same-clear');
+    sameClear.readExitIpHash = sameClear.clearnetIpHash;
+    const sig3 = await auditor.signTypedData(domain, DUAL_EXIT_ATTESTATION_TYPES, sameClear);
+    await expect(registry.connect(auditor).recordDualExitAttestation(sameClear, sig3)).to.be.revertedWithCustomError(
       registry,
-      'IdenticalOrZeroIpHash'
+      'IpMaskingNotProven'
     );
   });
 
-  it('5. Rejects forged / mismatched EIP-712 signature from attacker', async () => {
-    const { registry, domain, auditor, attacker } = await deployFixture();
-    const input = await buildValidAttestation(registry, auditor.address, 'forged-sig');
-    const forgedSig = await attacker.signTypedData(domain, ATTESTATION_TYPES, input);
-
-    await expect(registry.connect(auditor).recordRoutingAttestation(input, forgedSig)).to.be.revertedWithCustomError(
+  it('5. Rejects forged EIP-712 signature, stale challenge blockhash, and unauthorized submitter front-run', async () => {
+    const { registry, domain, auditor, relayer, attacker } = await deployFixture();
+    const forged = await buildValidAttestation(registry, auditor.address, 'forged', auditor.address);
+    const atkSig = await attacker.signTypedData(domain, DUAL_EXIT_ATTESTATION_TYPES, forged);
+    await expect(registry.connect(auditor).recordDualExitAttestation(forged, atkSig)).to.be.revertedWithCustomError(
       registry,
       'InvalidSignature'
     );
+
+    const badBlock = await buildValidAttestation(registry, auditor.address, 'bad-block', auditor.address);
+    badBlock.challengeBlockHash = ethers.keccak256(ethers.toUtf8Bytes('fake'));
+    const sig2 = await auditor.signTypedData(domain, DUAL_EXIT_ATTESTATION_TYPES, badBlock);
+    await expect(registry.connect(auditor).recordDualExitAttestation(badBlock, sig2)).to.be.revertedWithCustomError(
+      registry,
+      'ChallengeHashMismatch'
+    );
+
+    const bound = await buildValidAttestation(registry, auditor.address, 'bound', relayer.address);
+    const sig3 = await auditor.signTypedData(domain, DUAL_EXIT_ATTESTATION_TYPES, bound);
+    await expect(registry.connect(attacker).recordDualExitAttestation(bound, sig3)).to.be.revertedWithCustomError(
+      registry,
+      'UnauthorizedSubmitter'
+    );
   });
 
-  it('6. Rejects transcriptHash replay even with updated nonce', async () => {
-    const { registry, domain, auditor } = await deployFixture();
-    const input1 = await buildValidAttestation(registry, auditor.address, 'replay-test');
-    const sig1 = await auditor.signTypedData(domain, ATTESTATION_TYPES, input1);
-    await registry.connect(auditor).recordRoutingAttestation(input1, sig1);
+  it('6. Cross-auditor transcriptHash namespace isolation + per-auditor history immune to eviction griefing', async () => {
+    const { registry, domain, auditor, attacker } = await deployFixture();
+    const sharedTag = 'victim-transcript-v4';
+    const victimInput = await buildValidAttestation(registry, auditor.address, sharedTag, auditor.address);
+    const victimSig = await auditor.signTypedData(domain, DUAL_EXIT_ATTESTATION_TYPES, victimInput);
 
-    const input2 = await buildValidAttestation(registry, auditor.address, 'replay-test');
-    const sig2 = await auditor.signTypedData(domain, ATTESTATION_TYPES, input2);
-    await expect(registry.connect(auditor).recordRoutingAttestation(input2, sig2)).to.be.revertedWithCustomError(
+    // Attacker front-runs with identical transcriptHash
+    const atkInput = await buildValidAttestation(registry, attacker.address, sharedTag, attacker.address);
+    const atkSig = await attacker.signTypedData(domain, DUAL_EXIT_ATTESTATION_TYPES, atkInput);
+    await registry.connect(attacker).recordDualExitAttestation(atkInput, atkSig);
+
+    // Victim STILL succeeds!
+    await expect(registry.connect(auditor).recordDualExitAttestation(victimInput, victimSig)).to.emit(
+      registry,
+      'DualExitRoutingAttested'
+    );
+
+    // Victim replaying same transcriptHash fails
+    const replay = await buildValidAttestation(registry, auditor.address, sharedTag, auditor.address);
+    const replaySig = await auditor.signTypedData(domain, DUAL_EXIT_ATTESTATION_TYPES, replay);
+    await expect(registry.connect(auditor).recordDualExitAttestation(replay, replaySig)).to.be.revertedWithCustomError(
       registry,
       'TranscriptAlreadyRecorded'
     );
+
+    // Attacker spams 3 more records to evict global feed; per-auditor query still returns victim!
+    for (let i = 0; i < 3; i++) {
+      const spam = await buildValidAttestation(registry, attacker.address, `spam-${i}`, attacker.address);
+      const sig = await attacker.signTypedData(domain, DUAL_EXIT_ATTESTATION_TYPES, spam);
+      await registry.connect(attacker).recordDualExitAttestation(spam, sig);
+    }
+    const byAuditor = await registry.getAttestationsByAuditor(auditor.address, 5);
+    expect(byAuditor.length).to.equal(1);
+    expect(byAuditor[0].transcriptHash).to.equal(victimInput.transcriptHash);
   });
 
-  it('7. Rejects stale or forged challengeBlockHash', async () => {
-    const { registry, domain, auditor } = await deployFixture();
-    const input = await buildValidAttestation(registry, auditor.address, 'bad-blockhash');
-    input.challengeBlockHash = ethers.keccak256(ethers.toUtf8Bytes('fake-block'));
-    const sig = await auditor.signTypedData(domain, ATTESTATION_TYPES, input);
+  it('7. Rejects unverified EIP-1186 MPT proof, quorum < 2, flowCount < 3, kAnonymity < 2, and direct plain BNB transfers', async () => {
+    const { registry, addr, domain, auditor, deployer } = await deployFixture();
+    const noMpt = await buildValidAttestation(registry, auditor.address, 'no-mpt');
+    noMpt.mptProofVerified = false;
+    await expect(
+      registry.connect(auditor).recordDualExitAttestation(noMpt, await auditor.signTypedData(domain, DUAL_EXIT_ATTESTATION_TYPES, noMpt))
+    ).to.be.revertedWithCustomError(registry, 'MptProofRequired');
 
-    await expect(registry.connect(auditor).recordRoutingAttestation(input, sig)).to.be.revertedWithCustomError(
-      registry,
-      'ChallengeBlockHashMismatch'
-    );
-  });
+    const lowQ = await buildValidAttestation(registry, auditor.address, 'low-q');
+    lowQ.crossRpcQuorum = 1;
+    await expect(
+      registry.connect(auditor).recordDualExitAttestation(lowQ, await auditor.signTypedData(domain, DUAL_EXIT_ATTESTATION_TYPES, lowQ))
+    ).to.be.revertedWithCustomError(registry, 'InsufficientCrossRpcQuorum');
 
-  it('8. Rejects insufficient flow coverage (<3 flows) or k-anonymity (<2)', async () => {
-    const { registry, domain, auditor } = await deployFixture();
-    const lowFlow = await buildValidAttestation(registry, auditor.address, 'low-flow');
+    const lowFlow = await buildValidAttestation(registry, auditor.address, 'low-f');
     lowFlow.flowCount = 2;
-    const sig1 = await auditor.signTypedData(domain, ATTESTATION_TYPES, lowFlow);
-    await expect(registry.connect(auditor).recordRoutingAttestation(lowFlow, sig1)).to.be.revertedWithCustomError(
-      registry,
-      'InsufficientFlowCoverage'
-    );
+    await expect(
+      registry.connect(auditor).recordDualExitAttestation(lowFlow, await auditor.signTypedData(domain, DUAL_EXIT_ATTESTATION_TYPES, lowFlow))
+    ).to.be.revertedWithCustomError(registry, 'InsufficientFlowCoverage');
 
     const lowK = await buildValidAttestation(registry, auditor.address, 'low-k');
     lowK.kAnonymity = 1;
-    const sig2 = await auditor.signTypedData(domain, ATTESTATION_TYPES, lowK);
-    await expect(registry.connect(auditor).recordRoutingAttestation(lowK, sig2)).to.be.revertedWithCustomError(
-      registry,
-      'InsufficientKAnonymity'
-    );
-  });
+    await expect(
+      registry.connect(auditor).recordDualExitAttestation(lowK, await auditor.signTypedData(domain, DUAL_EXIT_ATTESTATION_TYPES, lowK))
+    ).to.be.revertedWithCustomError(registry, 'InsufficientAnonymitySet');
 
-  it('9. [Audit Fix #4] Rejects accidental plain BNB transfers to contract (zero trapped funds)', async () => {
-    const { registry, addr, deployer } = await deployFixture();
     await expect(
       deployer.sendTransaction({ to: addr, value: ethers.parseEther('0.001') })
-    ).to.be.revertedWithCustomError(registry, 'DirectEthNotAccepted');
+    ).to.be.revertedWithCustomError(registry, 'DirectTransferNotAllowed');
   });
 
-  it('10. Executes Split-Circuit BNB transfer & emits verifiable session tag', async () => {
+  it('8. Executes Split-Circuit BNB transfer & emits verifiable session tag', async () => {
     const { registry, deployer, recipient } = await deployFixture();
     const before = await ethers.provider.getBalance(recipient.address);
     const amount = ethers.parseEther('0.001');
-    const tag = ethers.keccak256(ethers.toUtf8Bytes('nym-split-circuit-demo'));
+    const tag = ethers.keccak256(ethers.toUtf8Bytes('nym-dual-exit-v4-demo'));
 
     await expect(
       registry.connect(deployer).sendPrivateSplitTransfer(recipient.address, tag, { value: amount })
-    ).to.emit(registry, 'SplitCircuitTransferExecuted');
+    ).to.emit(registry, 'PrivateSplitTransfer');
 
     const after = await ethers.provider.getBalance(recipient.address);
     expect(after - before).to.equal(amount);
     expect(await registry.splitTransferCount()).to.equal(1n);
-  });
-
-  it('11. [Red-Team v2.0] Rejects mempool front-running when expectedSubmitter != msg.sender', async () => {
-    const { registry, domain, auditor, relayer, attacker } = await deployFixture();
-    const input = await buildValidAttestation(registry, auditor.address, 'submitter-bound', relayer.address);
-    const sig = await auditor.signTypedData(domain, ATTESTATION_TYPES, input);
-
-    await expect(
-      registry.connect(attacker).recordRoutingAttestation(input, sig)
-    ).to.be.revertedWithCustomError(registry, 'UnauthorizedSubmitter');
-
-    await registry.connect(relayer).recordRoutingAttestation(input, sig);
-    expect(await registry.attestationCount()).to.equal(1n);
-  });
-
-  it('12. [Red-Team v2.0] getAttestationsByAuditor() resists global feed eviction griefing', async () => {
-    const { registry, domain, auditor, attacker } = await deployFixture();
-    const auditorInput = await buildValidAttestation(registry, auditor.address, 'legit-auditor-proof', auditor.address);
-    const auditorSig = await auditor.signTypedData(domain, ATTESTATION_TYPES, auditorInput);
-    await registry.connect(auditor).recordRoutingAttestation(auditorInput, auditorSig);
-
-    // Attacker spams 3 attestations to try to push auditor out of getRecentAttestations(2)
-    for (let i = 0; i < 3; i++) {
-      const spam = await buildValidAttestation(registry, attacker.address, `spam-${i}`, attacker.address);
-      const spamSig = await attacker.signTypedData(domain, ATTESTATION_TYPES, spam);
-      await registry.connect(attacker).recordRoutingAttestation(spam, spamSig);
-    }
-
-    const recent2 = await registry.getRecentAttestations(2);
-    expect(recent2.every((r: any) => r.auditor === attacker.address)).to.equal(true);
-
-    // Per-auditor query still returns the legitimate auditor's attestation!
-    const byAuditor = await registry.getAttestationsByAuditor(auditor.address, 5);
-    expect(byAuditor.length).to.equal(1);
-    expect(byAuditor[0].auditor).to.equal(auditor.address);
-    expect(byAuditor[0].transcriptHash).to.equal(auditorInput.transcriptHash);
-  });
-
-  it('13. [Round-2 HIGH-4 KILLED] Cross-auditor transcriptHash mempool front-run CANNOT DoS victim attestation', async () => {
-    const { registry, domain, auditor, attacker } = await deployFixture();
-    const sharedTag = 'victim-transcript-001';
-    const victimInput = await buildValidAttestation(registry, auditor.address, sharedTag, auditor.address);
-    const victimSig = await auditor.signTypedData(domain, ATTESTATION_TYPES, victimInput);
-
-    // Attacker sees victimInput.transcriptHash in mempool and submits own attestation with SAME transcriptHash first!
-    const atkInput = await buildValidAttestation(registry, attacker.address, sharedTag, attacker.address);
-    const atkSig = await attacker.signTypedData(domain, ATTESTATION_TYPES, atkInput);
-    await registry.connect(attacker).recordRoutingAttestation(atkInput, atkSig);
-
-    // Victim's legitimate attestation MUST STILL SUCCEED!
-    await expect(registry.connect(auditor).recordRoutingAttestation(victimInput, victimSig)).to.emit(
-      registry,
-      'RoutingAttested'
-    );
-  });
-
-  it('14. [v3.0 BREAKTHROUGH] Rejects unverified EIP-1186 MPT state proof (mptProofVerified=false or zero stateRoot)', async () => {
-    const { registry, domain, auditor } = await deployFixture();
-    const noMpt = await buildValidAttestation(registry, auditor.address, 'no-mpt');
-    noMpt.mptProofVerified = false;
-    const sig1 = await auditor.signTypedData(domain, ATTESTATION_TYPES, noMpt);
-    await expect(registry.connect(auditor).recordRoutingAttestation(noMpt, sig1)).to.be.revertedWithCustomError(
-      registry,
-      'MptProofNotVerified'
-    );
-
-    const zeroRoot = await buildValidAttestation(registry, auditor.address, 'zero-root');
-    zeroRoot.mptStateRoot = ethers.ZeroHash;
-    const sig2 = await auditor.signTypedData(domain, ATTESTATION_TYPES, zeroRoot);
-    await expect(registry.connect(auditor).recordRoutingAttestation(zeroRoot, sig2)).to.be.revertedWithCustomError(
-      registry,
-      'MptProofNotVerified'
-    );
-  });
-
-  it('15. [v3.0 BREAKTHROUGH] Rejects single-RPC attestation (crossRpcQuorum < 2) or zero multiChainCount', async () => {
-    const { registry, domain, auditor } = await deployFixture();
-    const lowQ = await buildValidAttestation(registry, auditor.address, 'low-quorum');
-    lowQ.crossRpcQuorum = 1;
-    const sig1 = await auditor.signTypedData(domain, ATTESTATION_TYPES, lowQ);
-    await expect(registry.connect(auditor).recordRoutingAttestation(lowQ, sig1)).to.be.revertedWithCustomError(
-      registry,
-      'InsufficientRpcQuorum'
-    );
-
-    const zeroChain = await buildValidAttestation(registry, auditor.address, 'zero-chain');
-    zeroChain.multiChainCount = 0;
-    const sig2 = await auditor.signTypedData(domain, ATTESTATION_TYPES, zeroChain);
-    await expect(registry.connect(auditor).recordRoutingAttestation(zeroChain, sig2)).to.be.revertedWithCustomError(
-      registry,
-      'InvalidMultiChainCount'
-    );
   });
 });

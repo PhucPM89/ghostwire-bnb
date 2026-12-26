@@ -2,57 +2,61 @@
 pragma solidity ^0.8.24;
 
 /**
- * @title GhostWireRegistry v3.0 — Zero-Trust EIP-712 Nym Mixnet + k-Anonymous EIP-1186 MPT
- *        State-Proof & Cross-RPC Header Quorum Attestation Registry on BNB Chain
- * @notice v3.0 First-Principles Breakthroughs:
- *   1. Cryptographic Response-Integrity Binding (Defeats Lying RPC / Malicious Nym Exit Gateway):
- *      Requires `mptProofVerified == true`, non-zero `mptStateRoot`, and `crossRpcQuorum >= 2`
- *      inside the EIP-712 v3 signed struct so every on-chain attestation proves BOTH:
- *        (a) 5-Hop Nym Sphinx IP Anonymity (`clearnetIpHash != exitIpHash`, `leakCount == 0`)
- *        (b) Zero-Trust Client-Side Keccak-256 RLP Merkle-Patricia Trie Verification against a
- *            Cross-RPC-Agreed BNB `stateRoot` inside a `k`-Anonymous EOA Decoy Ring!
- *   2. Multi-Chain BNB Stack Coverage: tracks `multiChainCount` across BSC Testnet, BSC Mainnet,
- *      opBNB Testnet, and opBNB Mainnet inside the signed attestation.
- *   3. All v2.1 Red-Team Invariants Preserved:
- *      `expectedSubmitter` anti-frontrun binding, per-auditor `auditorTranscriptUsed`, EIP-2 low-s
- *      signature guard, fork-safe `domainSeparator()`, 256-block BSC blockhash challenge freshness,
- *      strict CEI `sendPrivateSplitTransfer`, grief-proof `getAttestationsByAuditor()`.
+ * @title GhostWireRegistry v4.0 — On-Chain Enforced Dual-Exit Disjoint Nym Mixnet,
+ *        k-Anonymous EIP-1186 MPT Proof, E2E X25519 Agent Cipher & 13-Vector Escape Attestation Ledger
+ *
+ * @notice Era-Defining On-Chain Consensus Invariants (EIP-712 Version 4):
+ *   1. Machine-Enforced Dual-Exit Disjointness:
+ *      `readNymNodeId != broadcastNymNodeId` AND pairwise-distinct
+ *      `clearnetIpHash != readExitIpHash != broadcastExitIpHash` — impossible to attest a single-exit tunnel!
+ *   2. Zero-Leak & 13-Vector Escape Matrix Enforcement:
+ *      `leakCount == 0` AND `escapeVectorsBlocked >= 13`.
+ *   3. Cryptographic State-Integrity Quorum:
+ *      `mptProofVerified == true`, `mptStateRoot != 0`, `crossRpcQuorum >= 2`, `multiChainCount >= 1`.
+ *   4. E2E X25519/AES-256-GCM ERC-8004 Agent Cipher Binding:
+ *      `e2eCipherCommitment != bytes32(0)` commits to authenticated X25519 agent invocation proof.
+ *   5. Anti-Replay & Anti-Frontrun:
+ *      256-block BSC `blockhash` challenge, sequential `auditorNonce`, `expectedSubmitter == msg.sender`,
+ *      per-auditor `transcriptHash` namespace, and indexed per-auditor history immune to feed eviction.
  */
 contract GhostWireRegistry {
     bytes32 public constant EIP712_DOMAIN_TYPEHASH =
         keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
+    bytes32 public constant ATTESTATION_TYPEHASH = keccak256(
+        "DualExitRoutingAttestation(address auditor,address expectedSubmitter,uint256 nonce,uint256 challengeBlockNumber,bytes32 challengeBlockHash,bytes32 clearnetIpHash,bytes32 readExitIpHash,bytes32 broadcastExitIpHash,uint32 readNymNodeId,uint32 broadcastNymNodeId,uint8 flowCount,uint8 leakCount,uint8 kAnonymity,uint8 escapeVectorsBlocked,bytes32 mptStateRoot,uint8 crossRpcQuorum,uint8 multiChainCount,bool mptProofVerified,bytes32 e2eCipherCommitment,bytes32 transcriptHash)"
+    );
+    uint256 private constant SECP256K1N_HALF = 0x7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF5D576E7357A4501DDFE92F46681B20A0;
 
-    bytes32 public constant ATTESTATION_TYPEHASH =
-        keccak256(
-            "RoutingAttestation(address auditor,address expectedSubmitter,uint256 nonce,uint256 challengeBlockNumber,bytes32 challengeBlockHash,bytes32 clearnetIpHash,bytes32 exitIpHash,uint32 nymNodeId,uint8 flowCount,uint8 leakCount,uint8 kAnonymity,bytes32 mptStateRoot,uint8 crossRpcQuorum,uint8 multiChainCount,bool mptProofVerified,bytes32 transcriptHash)"
-        );
+    uint256 public constant CHALLENGE_WINDOW_BLOCKS = 250;
+    uint8 public constant MIN_FLOW_COUNT = 3;
+    uint8 public constant MIN_K_ANONYMITY = 2;
+    uint8 public constant MIN_QUORUM = 2;
+    uint8 public constant MIN_ESCAPE_VECTORS = 13;
 
-    bytes32 private constant NAME_HASH = keccak256(bytes("GhostWireRegistry"));
-    bytes32 private constant VERSION_HASH = keccak256(bytes("3"));
-
-    uint256 private immutable INITIAL_CHAIN_ID;
-    bytes32 private immutable INITIAL_DOMAIN_SEPARATOR;
-
-    struct AttestationInput {
+    struct DualExitAttestationInput {
         address auditor;
         address expectedSubmitter;
         uint256 nonce;
         uint256 challengeBlockNumber;
         bytes32 challengeBlockHash;
         bytes32 clearnetIpHash;
-        bytes32 exitIpHash;
-        uint32 nymNodeId;
+        bytes32 readExitIpHash;
+        bytes32 broadcastExitIpHash;
+        uint32 readNymNodeId;
+        uint32 broadcastNymNodeId;
         uint8 flowCount;
         uint8 leakCount;
         uint8 kAnonymity;
+        uint8 escapeVectorsBlocked;
         bytes32 mptStateRoot;
         uint8 crossRpcQuorum;
         uint8 multiChainCount;
         bool mptProofVerified;
+        bytes32 e2eCipherCommitment;
         bytes32 transcriptHash;
     }
 
-    struct AttestationRecord {
+    struct RoutingAttestation {
         uint256 id;
         address auditor;
         address submitter;
@@ -60,64 +64,42 @@ contract GhostWireRegistry {
         uint256 challengeBlockNumber;
         bytes32 challengeBlockHash;
         bytes32 clearnetIpHash;
-        bytes32 exitIpHash;
-        uint32 nymNodeId;
+        bytes32 readExitIpHash;
+        bytes32 broadcastExitIpHash;
+        uint32 readNymNodeId;
+        uint32 broadcastNymNodeId;
         uint8 flowCount;
         uint8 kAnonymity;
+        uint8 escapeVectorsBlocked;
         bytes32 mptStateRoot;
         uint8 crossRpcQuorum;
         uint8 multiChainCount;
         bool mptProofVerified;
+        bytes32 e2eCipherCommitment;
         bytes32 transcriptHash;
         uint64 recordedAt;
     }
 
     uint256 public attestationCount;
     uint256 public splitTransferCount;
-    mapping(uint256 => AttestationRecord) public attestations;
+    mapping(uint256 => RoutingAttestation) public attestations;
     mapping(address => uint256[]) private _auditorAttestationIds;
-    mapping(address => mapping(bytes32 => bool)) public auditorTranscriptUsed;
+    mapping(address => mapping(bytes32 => bool)) public usedTranscriptByAuditor;
     mapping(address => uint256) public auditorNonce;
 
-    uint256 private _locked = 1;
-
-    error InvalidAuditor();
-    error UnauthorizedSubmitter();
-    error InvalidNonce();
-    error InvalidSignature();
-    error StaleOrFutureChallengeBlock();
-    error ChallengeBlockHashMismatch();
-    error ClearnetLeakDetected();
-    error IdenticalOrZeroIpHash();
-    error InvalidNymNodeId();
-    error InsufficientFlowCoverage();
-    error InsufficientKAnonymity();
-    error MptProofNotVerified();
-    error InsufficientRpcQuorum();
-    error InvalidMultiChainCount();
-    error TranscriptAlreadyRecorded();
-    error InvalidRecipient();
-    error ZeroTransferAmount();
-    error TransferFailed();
-    error ReentrancyBlocked();
-    error DirectEthNotAccepted();
-
-    event RoutingAttested(
+    event DualExitRoutingAttested(
         uint256 indexed id,
         address indexed auditor,
-        uint32 indexed nymNodeId,
-        uint256 nonce,
-        uint256 challengeBlockNumber,
-        bytes32 exitIpHash,
+        address indexed submitter,
+        uint32 readNymNodeId,
+        uint32 broadcastNymNodeId,
+        uint8 escapeVectorsBlocked,
         bytes32 mptStateRoot,
-        uint8 crossRpcQuorum,
-        uint8 multiChainCount,
-        uint8 flowCount,
-        uint8 kAnonymity,
+        bytes32 e2eCipherCommitment,
         bytes32 transcriptHash
     );
 
-    event SplitCircuitTransferExecuted(
+    event PrivateSplitTransfer(
         uint256 indexed transferId,
         address indexed sender,
         address indexed recipient,
@@ -126,41 +108,51 @@ contract GhostWireRegistry {
         uint64 timestamp
     );
 
-    modifier nonReentrant() {
-        if (_locked != 1) revert ReentrancyBlocked();
-        _locked = 2;
-        _;
-        _locked = 1;
-    }
-
-    constructor() {
-        INITIAL_CHAIN_ID = block.chainid;
-        INITIAL_DOMAIN_SEPARATOR = _computeDomainSeparator();
-    }
-
-    receive() external payable {
-        revert DirectEthNotAccepted();
-    }
-
-    fallback() external payable {
-        revert DirectEthNotAccepted();
-    }
-
-    function _computeDomainSeparator() internal view returns (bytes32) {
-        return keccak256(abi.encode(EIP712_DOMAIN_TYPEHASH, NAME_HASH, VERSION_HASH, block.chainid, address(this)));
-    }
+    error ZeroAddress();
+    error InvalidSignature();
+    error UnauthorizedSubmitter();
+    error InvalidNonce();
+    error StaleChallengeBlock();
+    error ChallengeHashMismatch();
+    error ClearnetLeakDetected();
+    error SingleExitViolation();
+    error IpMaskingNotProven();
+    error InvalidNymNodeId();
+    error InsufficientFlowCoverage();
+    error InsufficientAnonymitySet();
+    error InsufficientEscapeMatrix();
+    error MptProofRequired();
+    error InsufficientCrossRpcQuorum();
+    error InvalidMultiChainCount();
+    error E2ECipherCommitmentRequired();
+    error TranscriptAlreadyRecorded();
+    error ZeroTransferValue();
+    error TransferFailed();
+    error DirectTransferNotAllowed();
 
     function domainSeparator() public view returns (bytes32) {
-        return block.chainid == INITIAL_CHAIN_ID ? INITIAL_DOMAIN_SEPARATOR : _computeDomainSeparator();
+        return keccak256(
+            abi.encode(
+                EIP712_DOMAIN_TYPEHASH,
+                keccak256("GhostWireRegistry"),
+                keccak256("4"),
+                block.chainid,
+                address(this)
+            )
+        );
     }
 
-    function getLiveChallenge() external view returns (uint256 challengeBlockNumber, bytes32 challengeBlockHash) {
-        if (block.number == 0) return (0, bytes32(0));
+    function getLiveChallenge()
+        external
+        view
+        returns (uint256 challengeBlockNumber, bytes32 challengeBlockHash)
+    {
+        require(block.number > 0, "Genesis block");
         challengeBlockNumber = block.number - 1;
         challengeBlockHash = blockhash(challengeBlockNumber);
     }
 
-    function hashAttestation(AttestationInput calldata input) public view returns (bytes32) {
+    function computeDigest(DualExitAttestationInput calldata input) public view returns (bytes32) {
         bytes32 structHash = keccak256(
             abi.encode(
                 ATTESTATION_TYPEHASH,
@@ -170,104 +162,124 @@ contract GhostWireRegistry {
                 input.challengeBlockNumber,
                 input.challengeBlockHash,
                 input.clearnetIpHash,
-                input.exitIpHash,
-                input.nymNodeId,
+                input.readExitIpHash,
+                input.broadcastExitIpHash,
+                input.readNymNodeId,
+                input.broadcastNymNodeId,
                 input.flowCount,
                 input.leakCount,
                 input.kAnonymity,
+                input.escapeVectorsBlocked,
                 input.mptStateRoot,
                 input.crossRpcQuorum,
                 input.multiChainCount,
                 input.mptProofVerified,
+                input.e2eCipherCommitment,
                 input.transcriptHash
             )
         );
         return keccak256(abi.encodePacked("\x19\x01", domainSeparator(), structHash));
     }
 
-    function recordRoutingAttestation(
-        AttestationInput calldata input,
+    function _recoverStrict(bytes32 digest, bytes calldata sig) internal pure returns (address) {
+        if (sig.length != 65) revert InvalidSignature();
+        bytes32 r;
+        bytes32 s;
+        uint8 v;
+        assembly {
+            r := calldataload(sig.offset)
+            s := calldataload(add(sig.offset, 32))
+            v := byte(0, calldataload(add(sig.offset, 64)))
+        }
+        if (v < 27) v += 27;
+        if ((v != 27 && v != 28) || uint256(s) > SECP256K1N_HALF) revert InvalidSignature();
+        address recovered = ecrecover(digest, v, r, s);
+        if (recovered == address(0)) revert InvalidSignature();
+        return recovered;
+    }
+
+    function recordDualExitAttestation(
+        DualExitAttestationInput calldata input,
         bytes calldata signature
     ) external returns (uint256 id) {
-        if (input.auditor == address(0)) revert InvalidAuditor();
-        address allowedSubmitter = input.expectedSubmitter == address(0) ? input.auditor : input.expectedSubmitter;
-        if (msg.sender != allowedSubmitter) revert UnauthorizedSubmitter();
+        if (input.auditor == address(0) || input.expectedSubmitter == address(0)) revert ZeroAddress();
+        if (msg.sender != input.expectedSubmitter) revert UnauthorizedSubmitter();
         if (input.nonce != auditorNonce[input.auditor]) revert InvalidNonce();
         if (input.leakCount != 0) revert ClearnetLeakDetected();
+        if (input.readNymNodeId == 0 || input.broadcastNymNodeId == 0) revert InvalidNymNodeId();
+        // ERA-DEFINING ON-CHAIN INVARIANT: Read Exit Node & Broadcast Exit Node MUST BE STRICTLY DISJOINT!
+        if (input.readNymNodeId == input.broadcastNymNodeId) revert SingleExitViolation();
         if (
             input.clearnetIpHash == bytes32(0) ||
-            input.exitIpHash == bytes32(0) ||
-            input.clearnetIpHash == input.exitIpHash
-        ) {
-            revert IdenticalOrZeroIpHash();
-        }
-        if (input.nymNodeId == 0) revert InvalidNymNodeId();
-        if (input.flowCount < 3) revert InsufficientFlowCoverage();
-        if (input.kAnonymity < 2) revert InsufficientKAnonymity();
-        if (!input.mptProofVerified || input.mptStateRoot == bytes32(0)) revert MptProofNotVerified();
-        if (input.crossRpcQuorum < 2) revert InsufficientRpcQuorum();
+            input.readExitIpHash == bytes32(0) ||
+            input.broadcastExitIpHash == bytes32(0) ||
+            input.clearnetIpHash == input.readExitIpHash ||
+            input.clearnetIpHash == input.broadcastExitIpHash
+        ) revert IpMaskingNotProven();
+        if (input.readExitIpHash == input.broadcastExitIpHash) revert SingleExitViolation();
+        if (input.flowCount < MIN_FLOW_COUNT) revert InsufficientFlowCoverage();
+        if (input.kAnonymity < MIN_K_ANONYMITY) revert InsufficientAnonymitySet();
+        if (input.escapeVectorsBlocked < MIN_ESCAPE_VECTORS) revert InsufficientEscapeMatrix();
+        if (!input.mptProofVerified || input.mptStateRoot == bytes32(0)) revert MptProofRequired();
+        if (input.crossRpcQuorum < MIN_QUORUM) revert InsufficientCrossRpcQuorum();
         if (input.multiChainCount == 0) revert InvalidMultiChainCount();
-        if (input.transcriptHash == bytes32(0) || auditorTranscriptUsed[input.auditor][input.transcriptHash]) {
+        if (input.e2eCipherCommitment == bytes32(0)) revert E2ECipherCommitmentRequired();
+        if (input.transcriptHash == bytes32(0) || usedTranscriptByAuditor[input.auditor][input.transcriptHash]) {
             revert TranscriptAlreadyRecorded();
         }
-
-        if (input.challengeBlockNumber >= block.number || block.number - input.challengeBlockNumber > 256) {
-            revert StaleOrFutureChallengeBlock();
+        if (
+            input.challengeBlockNumber >= block.number ||
+            block.number - input.challengeBlockNumber > CHALLENGE_WINDOW_BLOCKS
+        ) {
+            revert StaleChallengeBlock();
         }
         bytes32 expectedHash = blockhash(input.challengeBlockNumber);
         if (expectedHash == bytes32(0) || expectedHash != input.challengeBlockHash) {
-            revert ChallengeBlockHashMismatch();
+            revert ChallengeHashMismatch();
         }
 
-        bytes32 digest = hashAttestation(input);
-        address recovered = _recoverSigner(digest, signature);
-        if (recovered == address(0) || recovered != input.auditor) revert InvalidSignature();
+        bytes32 digest = computeDigest(input);
+        address recovered = _recoverStrict(digest, signature);
+        if (recovered != input.auditor) revert InvalidSignature();
 
-        auditorTranscriptUsed[input.auditor][input.transcriptHash] = true;
         auditorNonce[input.auditor] = input.nonce + 1;
+        usedTranscriptByAuditor[input.auditor][input.transcriptHash] = true;
 
         id = ++attestationCount;
-        _auditorAttestationIds[input.auditor].push(id);
-        _storeAndEmitAttestation(id, msg.sender, input);
-    }
-
-    function _storeAndEmitAttestation(
-        uint256 id,
-        address submitter,
-        AttestationInput calldata input
-    ) internal {
-        attestations[id] = AttestationRecord({
+        attestations[id] = RoutingAttestation({
             id: id,
             auditor: input.auditor,
-            submitter: submitter,
+            submitter: msg.sender,
             nonce: input.nonce,
             challengeBlockNumber: input.challengeBlockNumber,
             challengeBlockHash: input.challengeBlockHash,
             clearnetIpHash: input.clearnetIpHash,
-            exitIpHash: input.exitIpHash,
-            nymNodeId: input.nymNodeId,
+            readExitIpHash: input.readExitIpHash,
+            broadcastExitIpHash: input.broadcastExitIpHash,
+            readNymNodeId: input.readNymNodeId,
+            broadcastNymNodeId: input.broadcastNymNodeId,
             flowCount: input.flowCount,
             kAnonymity: input.kAnonymity,
+            escapeVectorsBlocked: input.escapeVectorsBlocked,
             mptStateRoot: input.mptStateRoot,
             crossRpcQuorum: input.crossRpcQuorum,
             multiChainCount: input.multiChainCount,
             mptProofVerified: input.mptProofVerified,
+            e2eCipherCommitment: input.e2eCipherCommitment,
             transcriptHash: input.transcriptHash,
             recordedAt: uint64(block.timestamp)
         });
+        _auditorAttestationIds[input.auditor].push(id);
 
-        emit RoutingAttested(
+        emit DualExitRoutingAttested(
             id,
             input.auditor,
-            input.nymNodeId,
-            input.nonce,
-            input.challengeBlockNumber,
-            input.exitIpHash,
+            msg.sender,
+            input.readNymNodeId,
+            input.broadcastNymNodeId,
+            input.escapeVectorsBlocked,
             input.mptStateRoot,
-            input.crossRpcQuorum,
-            input.multiChainCount,
-            input.flowCount,
-            input.kAnonymity,
+            input.e2eCipherCommitment,
             input.transcriptHash
         );
     }
@@ -275,12 +287,12 @@ contract GhostWireRegistry {
     function sendPrivateSplitTransfer(
         address payable recipient,
         bytes32 sessionTag
-    ) external payable nonReentrant returns (uint256 transferId) {
-        if (recipient == address(0)) revert InvalidRecipient();
-        if (msg.value == 0) revert ZeroTransferAmount();
+    ) external payable returns (uint256 transferId) {
+        if (recipient == address(0)) revert ZeroAddress();
+        if (msg.value == 0) revert ZeroTransferValue();
 
         transferId = ++splitTransferCount;
-        emit SplitCircuitTransferExecuted(
+        emit PrivateSplitTransfer(
             transferId,
             msg.sender,
             recipient,
@@ -293,47 +305,36 @@ contract GhostWireRegistry {
         if (!ok) revert TransferFailed();
     }
 
-    function getAttestationsByAuditor(
-        address auditor,
-        uint256 maxCount
-    ) external view returns (AttestationRecord[] memory items) {
+    function getRecentAttestations(uint256 maxCount)
+        external
+        view
+        returns (RoutingAttestation[] memory list)
+    {
+        uint256 total = attestationCount;
+        if (total == 0 || maxCount == 0) return new RoutingAttestation[](0);
+        uint256 count = maxCount < total ? maxCount : total;
+        list = new RoutingAttestation[](count);
+        for (uint256 i = 0; i < count; i++) {
+            list[i] = attestations[total - i];
+        }
+    }
+
+    function getAttestationsByAuditor(address auditor, uint256 maxCount)
+        external
+        view
+        returns (RoutingAttestation[] memory list)
+    {
         uint256[] storage ids = _auditorAttestationIds[auditor];
         uint256 total = ids.length;
-        if (total == 0 || maxCount == 0) return new AttestationRecord[](0);
-        uint256 count = maxCount > total ? total : maxCount;
-        if (count > 50) count = 50;
-        items = new AttestationRecord[](count);
+        if (total == 0 || maxCount == 0) return new RoutingAttestation[](0);
+        uint256 count = maxCount < total ? maxCount : total;
+        list = new RoutingAttestation[](count);
         for (uint256 i = 0; i < count; i++) {
-            items[i] = attestations[ids[total - 1 - i]];
+            list[i] = attestations[ids[total - 1 - i]];
         }
     }
 
-    function getRecentAttestations(uint256 maxCount) external view returns (AttestationRecord[] memory items) {
-        uint256 total = attestationCount;
-        if (total == 0 || maxCount == 0) return new AttestationRecord[](0);
-        uint256 count = maxCount > total ? total : maxCount;
-        if (count > 50) count = 50;
-        items = new AttestationRecord[](count);
-        for (uint256 i = 0; i < count; i++) {
-            items[i] = attestations[total - i];
-        }
-    }
-
-    function _recoverSigner(bytes32 digest, bytes calldata signature) internal pure returns (address) {
-        if (signature.length != 65) return address(0);
-        bytes32 r;
-        bytes32 s;
-        uint8 v;
-        assembly {
-            r := calldataload(signature.offset)
-            s := calldataload(add(signature.offset, 32))
-            v := byte(0, calldataload(add(signature.offset, 64)))
-        }
-        if (v < 27) v += 27;
-        if (v != 27 && v != 28) return address(0);
-        if (uint256(s) > 0x7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF5D576E7357A4501DDFE92F46681B20A0) {
-            return address(0);
-        }
-        return ecrecover(digest, v, r, s);
+    receive() external payable {
+        revert DirectTransferNotAllowed();
     }
 }

@@ -16,13 +16,15 @@ import {
   buildErc8004NymAgentCard,
   createGhostWireProvider,
   GhostWireEgressFirewall,
+  openE2EAgentPayload,
   probeErc8004RegistryOverTransport,
   resolveErc8004AgentOverTransport,
+  sealE2EAgentPayload,
   verifyEip1186AccountProof,
 } from '../../ghostwire-sdk/dist/index.js';
 
 export const MCP_PROTOCOL_VERSION = '2024-11-05';
-export const SERVER_INFO = { name: 'ghostwire-bnb-nym-mcp', version: '4.0.0' };
+export const SERVER_INFO = { name: 'ghostwire-bnb-nym-mcp', version: '6.0.0' };
 
 export const MCP_TOOLS = [
   {
@@ -93,6 +95,34 @@ export const MCP_TOOLS = [
           enum: ['bsc-testnet', 'bsc-mainnet'],
           default: 'bsc-testnet',
         },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'ghostwire_seal_agent_call',
+    description: 'Encrypt an ERC-8004 agent payload using Ephemeral X25519 ECDH + HKDF-SHA256 + AES-256-GCM AEAD bound to recipient agent pubkey (prevents compromised Nym exit nodes from reading agent traffic).',
+    inputSchema: {
+      type: 'object',
+      required: ['recipientPublicKeyHex', 'payload'],
+      properties: {
+        recipientPublicKeyHex: { type: 'string', description: 'Recipient 32-byte X25519 public key hex' },
+        payload: { type: 'string', description: 'UTF-8 JSON or text payload to encrypt end-to-end' },
+        aad: { type: 'string', description: 'Optional associated authenticated data (e.g. ERC-8004 agent URI)' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'ghostwire_open_agent_call',
+    description: 'Decrypt and authenticate an E2E X25519 + AES-256-GCM sealed ERC-8004 agent envelope using the recipient X25519 private key (detects 1-bit ciphertext or AAD tampering).',
+    inputSchema: {
+      type: 'object',
+      required: ['recipientPrivateKeyHex', 'envelope'],
+      properties: {
+        recipientPrivateKeyHex: { type: 'string', description: 'Recipient 32-byte X25519 private key hex' },
+        envelope: { type: 'object', description: 'SealedAgentEnvelope returned by ghostwire_seal_agent_call' },
+        aad: { type: 'string', description: 'Optional associated authenticated data matching seal call' },
       },
       additionalProperties: false,
     },
@@ -210,6 +240,19 @@ export async function handleMcpRequest(msg) {
         } finally {
           await client.disconnect();
         }
+      } else if (toolName === 'ghostwire_seal_agent_call') {
+        const envelope = await sealE2EAgentPayload(
+          String(args.recipientPublicKeyHex),
+          args.aad ? String(args.aad) : 'ghostwire:erc8004:v6',
+          args.payload
+        );
+        payload = { scheme: 'X25519-HKDF-SHA256-AES-256-GCM', envelope };
+      } else if (toolName === 'ghostwire_open_agent_call') {
+        const plaintext = await openE2EAgentPayload(
+          String(args.recipientPrivateKeyHex),
+          args.envelope
+        );
+        payload = { authenticated: true, plaintext };
       } else {
         return {
           jsonrpc: '2.0',

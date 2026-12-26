@@ -1,11 +1,24 @@
 {
   "network": "bscTestnet",
   "chainId": 97,
-  "version": "3.0.0",
+  "version": "6.0.0",
   "deployer": "0xC98302d93a5F851bC31aFC75877432774B9938fF",
-  "deployedAt": "2026-12-26T09:29:10.121Z",
+  "deployedAt": "2026-12-26T16:15:55.485Z",
   "contracts": {
     "GhostWireRegistry": {
+      "address": "0x7ae3a3615Fdc76b7089c0339ec0A9A3A78f53632",
+      "version": "4.0.0",
+      "txHash": "0x15ffa8bbc8b48da16d04479b7552ec7714830c0bba529261289d3ac8df1a7b87",
+      "blockNumber": 150757074,
+      "gasUsed": "1442085",
+      "eip712Domain": {
+        "name": "GhostWireRegistry",
+        "version": "4",
+        "chainId": 97,
+        "verifyingContract": "0x7ae3a3615Fdc76b7089c0339ec0A9A3A78f53632"
+      }
+    },
+    "GhostWireRegistryV3Legacy": {
       "address": "0xA2d16ADa57F94AFB2B0d357c70d08c9b25dc8DC9",
       "deployTxHash": "0xec7af4300bdb6eb8fec05bfe0be006a1e81044c3e9e7eff7a4650db3ed2ef3f7"
     }
