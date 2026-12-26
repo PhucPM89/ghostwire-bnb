@@ -2,72 +2,33 @@ import { getAddress, isHexString, keccak256, solidityPacked } from 'ethers';
 
 export const REGISTRY_ADDRESS = '0xA2d16ADa57F94AFB2B0d357c70d08c9b25dc8DC9';
 export const DEPLOY_TX_HASH = '0xec7af4300bdb6eb8fec05bfe0be006a1e81044c3e9e7eff7a4650db3ed2ef3f7';
-export const ATTESTATION_TX_HASH = '0xc4144ee149deec4fdf2f8e6024cd710587e9b213f9fb8d7392e0a54a58c3656b';
-export const SPLIT_TRANSFER_TX_HASH = '0xf32fced53fa4d1215626603ac9d688723721bc00b6b0ca0b806c92d32d335247';
+export const ATTESTATION_TX_HASH = '0x152ec6a70dfc301c8202d37239be6e1a003e08e2282aa6b259f98a5bb14088c8';
+export const SPLIT_TRANSFER_TX_HASH = '0x7a567f6edf2fb3beda39f84790f1c8c5f67b2ff75f47a7881813060fcae29d2e';
 export const SOURCIFY_URL = `https://repo.sourcify.dev/97/${REGISTRY_ADDRESS}`;
 export const AUDITOR_ADDRESS = '0xC98302d93a5F851bC31aFC75877432774B9938fF';
 
 export const VERIFIED_CLI_BASELINE = {
-  generatedAt: '2026-12-17T16:05:29Z',
+  generatedAt: '2026-12-26T10:08:33Z',
   runtime: 'Node.js v24.22.3 + @nymproject/mix-fetch@3.1.2 + mix-dns@0.3.7 + mix-websocket@0.3.7',
   clearnetIp: '117.5.x.x (redacted)',
-  mixnetExitIp: '38.45.82.84',
-  nymNodeId: 3509,
-  nymLocation: 'CZ',
-  nymEd25519: 'CpwzfqW5CUX18SRj3wKcK8dDgTMyEpKW1JPVxBwU4MUT',
+  mixnetExitIp: '81.27.110.207',
+  nymNodeId: 3067,
+  nymLocation: 'DK',
+  nymEd25519: '2EuLeKmywDnNqELtiovbFxVhPS9U1R3g6imVUnUZje9u',
   postBootClearnetSockets: 0,
-  tunnelBootMs: 7406,
+  tunnelBootMs: 9425,
   readPoolA: 'https://bsc-testnet-rpc.publicnode.com',
-  broadcastPoolB: 'https://bsc-testnet.drpc.org',
+  broadcastPoolB: 'https://data-seed-prebsc-2-s1.bnbchain.org:8545',
   flows: [
-    {
-      flowName: 'BSC Testnet Live Block & Challenge',
-      chain: 'BSC Testnet (97)',
-      rpcMethod: 'eth_blockNumber (2048B)',
-      clearnetMs: 233,
-      mixnetMs: 2827,
-      result: '#149030826',
-    },
-    {
-      flowName: 'k=8 Persistent Epoch-Pinned Balance Batch',
-      chain: 'BSC Testnet (97)',
-      rpcMethod: 'eth_getBalance (8x · 2048B)',
-      clearnetMs: 329,
-      mixnetMs: 1382,
-      result: '0.1416 tBNB (2048B)',
-    },
-    {
-      flowName: 'BSC Mainnet Head Verification',
-      chain: 'BSC Mainnet (56)',
-      rpcMethod: 'eth_blockNumber (2048B)',
-      clearnetMs: 191,
-      mixnetMs: 6333,
-      result: '#139902079',
-    },
-    {
-      flowName: 'opBNB Mainnet L2 Head Verification',
-      chain: 'opBNB Mainnet (204)',
-      rpcMethod: 'eth_blockNumber (2048B)',
-      clearnetMs: 397,
-      mixnetMs: 8063,
-      result: '#217626243',
-    },
-    {
-      flowName: 'DNS-over-Mixnet RPC Resolution (mixDNS)',
-      chain: 'BSC Testnet (97)',
-      rpcMethod: 'mixDNS (A record)',
-      clearnetMs: 7,
-      mixnetMs: 11637,
-      result: '172.66.150.162 / 172.66.146.203',
-    },
-    {
-      flowName: 'Live BSC newHeads Stream (MixWebSocket)',
-      chain: 'BSC Testnet (97)',
-      rpcMethod: 'eth_subscribe("newHeads")',
-      clearnetMs: 241,
-      mixnetMs: 2134,
-      result: '3 blocks (#149030903..#149030905)',
-    },
+    { flowName: 'BSC Testnet Live Block & Challenge', chain: 'BSC Testnet (97)', rpcMethod: 'eth_blockNumber (2048B)', clearnetMs: 231, mixnetMs: 4999, result: '#150707949' },
+    { flowName: 'k=8 Epoch-Pinned Anonymous Balance Batch', chain: 'BSC Testnet (97)', rpcMethod: 'eth_getBalance (8x ? 2048B)', clearnetMs: 260, mixnetMs: 1444, result: '0.0783 tBNB (2048B)' },
+    { flowName: 'BSC Mainnet Head Verification', chain: 'BSC Mainnet (56)', rpcMethod: 'eth_blockNumber (2048B)', clearnetMs: 173, mixnetMs: 7378, result: '#141581629' },
+    { flowName: 'opBNB Mainnet L2 Head Verification', chain: 'opBNB Mainnet (204)', rpcMethod: 'eth_blockNumber (2048B)', clearnetMs: 249, mixnetMs: 19002, result: '#220650868' },
+    { flowName: 'DNS-over-Mixnet RPC Resolution (mixDNS)', chain: 'BSC Testnet (97)', rpcMethod: 'mixDNS (A record)', clearnetMs: 17, mixnetMs: 8909, result: '104.20.24.117 / 172.66.146.203' },
+    { flowName: 'Live BSC newHeads Stream (MixWebSocket)', chain: 'BSC Testnet (97)', rpcMethod: 'eth_subscribe("newHeads")', clearnetMs: 218, mixnetMs: 2564, result: '3 blocks (#150708101..#150708103)' },
+    { flowName: 'opBNB Testnet L2 Head Verification', chain: 'opBNB Testnet (5611)', rpcMethod: 'eth_blockNumber (2048B)', clearnetMs: 475, mixnetMs: 7032, result: '#237881312' },
+    { flowName: 'k=8 EIP-1186 MPT Proof Ring + Cross-RPC Quorum', chain: 'BSC Testnet (97)', rpcMethod: 'eth_getProof (8x + quorum)', clearnetMs: 260, mixnetMs: 6941, result: 'VERIFIED depth=8 ? root 0x2ac266e9...' },
+    { flowName: 'ERC-8004 Agent Registry (0x8004...BD9e) over Nym', chain: 'BSC Testnet (97)', rpcMethod: 'eth_getCode + name() + symbol()', clearnetMs: 231, mixnetMs: 10793, result: 'AgentIdentity (AGENT) ? 130B' },
   ],
 };
 

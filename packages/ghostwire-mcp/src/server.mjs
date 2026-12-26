@@ -12,13 +12,17 @@
 import readline from 'node:readline';
 import {
   BNB_NETWORKS,
+  ERC8004_IDENTITY_REGISTRY_BSC,
+  buildErc8004NymAgentCard,
   createGhostWireProvider,
   GhostWireEgressFirewall,
+  probeErc8004RegistryOverTransport,
+  resolveErc8004AgentOverTransport,
   verifyEip1186AccountProof,
 } from '../../ghostwire-sdk/dist/index.js';
 
 export const MCP_PROTOCOL_VERSION = '2024-11-05';
-export const SERVER_INFO = { name: 'ghostwire-bnb-nym-mcp', version: '3.0.0' };
+export const SERVER_INFO = { name: 'ghostwire-bnb-nym-mcp', version: '4.0.0' };
 
 export const MCP_TOOLS = [
   {
@@ -60,8 +64,38 @@ export const MCP_TOOLS = [
   },
   {
     name: 'ghostwire_firewall_status',
-    description: 'Return live 9-Vector Fail-Closed Egress Firewall audit telemetry (blocked clearnet egress attempts & active allowed Nym gateway hosts).',
+    description: 'Return live Fail-Closed Egress Firewall audit telemetry (blocked clearnet egress attempts & active allowed Nym gateway hosts).',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'ghostwire_build_erc8004_nym_card',
+    description: 'Generate an ERC-8004 compliant AI-Agent Identity Registration JSON + inline base64 tokenURI exposing ONLY Nym 5-hop mixnet / SURB endpoints (zero HTTP IP leakage).',
+    inputSchema: {
+      type: 'object',
+      required: ['name', 'description', 'nymAddress'],
+      properties: {
+        name: { type: 'string' },
+        description: { type: 'string' },
+        nymAddress: { type: 'string', description: 'Nym address (<id>.<enc>@<gateway>) or nym:// URI' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'ghostwire_resolve_erc8004_agent',
+    description: 'Resolve an ERC-8004 AI-Agent Identity from BNB Chain canonical registry 0x8004A818BFB912233c491871b3d84c89A494BD9e strictly over the Nym 5-hop mixnet and audit clearnet vs Nym endpoint exposure.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        agentId: { type: 'string', description: 'Optional ERC-8004 tokenId; omit to probe registry deployment metadata' },
+        chain: {
+          type: 'string',
+          enum: ['bsc-testnet', 'bsc-mainnet'],
+          default: 'bsc-testnet',
+        },
+      },
+      additionalProperties: false,
+    },
   },
 ];
 
@@ -131,6 +165,26 @@ export async function handleMcpRequest(msg) {
           failClosed: true,
           blockedClearnetAttempts: fw.getBlockedCount(),
         };
+      } else if (toolName === 'ghostwire_build_erc8004_nym_card') {
+        payload = buildErc8004NymAgentCard({
+          name: String(args.name),
+          description: String(args.description),
+          nymAddress: String(args.nymAddress),
+        });
+      } else if (toolName === 'ghostwire_resolve_erc8004_agent') {
+        const chain = args.chain ?? 'bsc-testnet';
+        const client = createGhostWireProvider({ chain });
+        await client.connectMixnet();
+        try {
+          const rpcCall = (m, p) => client.readRpcCall(m, p);
+          if (args.agentId !== undefined && args.agentId !== null && String(args.agentId).length > 0) {
+            payload = await resolveErc8004AgentOverTransport(rpcCall, String(args.agentId), ERC8004_IDENTITY_REGISTRY_BSC);
+          } else {
+            payload = await probeErc8004RegistryOverTransport(rpcCall, ERC8004_IDENTITY_REGISTRY_BSC);
+          }
+        } finally {
+          await client.disconnect();
+        }
       } else if (toolName === 'ghostwire_verified_account') {
         const chain = args.chain ?? 'bsc-testnet';
         const k = args.kAnonymity ?? 8;

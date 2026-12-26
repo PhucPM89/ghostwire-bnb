@@ -323,3 +323,55 @@ test('v3.0 BREAKTHROUGH: Live BSC Testnet & opBNB Testnet EIP-1186 MPT Proof Ver
   const opSpoofRes = verifyEip1186AccountProof(target, opBlk.stateRoot, opSpoof);
   assert.equal(opSpoofRes.verified, false);
 });
+
+test('GhostWire v4.0: ERC-8004 Zero-Clearnet Nym Agent Card & Live BSC Testnet Registry (0x8004...BD9e) Verification', async () => {
+  const {
+    ERC8004_IDENTITY_REGISTRY_BSC,
+    buildErc8004NymAgentCard,
+    decodeErc8004InlineCard,
+    inspectErc8004Endpoints,
+    probeErc8004RegistryOverTransport,
+  } = await import('../dist/index.js');
+
+  // 1. Build & validate Zero-Clearnet ERC-8004 Nym Agent Card
+  const built = buildErc8004NymAgentCard({
+    name: 'GhostWire-BSC-Oracle-Agent',
+    description: 'Fail-closed 5-hop Nym Sphinx AI agent on BNB Chain',
+    nymAddress: '8VYhW1x4r9M6P5o2c7tQ8fW2nK3aL9pR1uX4vZ6bY2mN.3kR7mP2wQ5xJ9cL4nB8vF1tH6yD7sA3eG5uK2pM9qW1z@EbcEA3QsUQn52CUCHFnPtkKD1vqV7MnYeCjDYeHvFUf4',
+  });
+  assert.ok(built.dataUri.startsWith('data:application/json;base64,'));
+  const decoded = decodeErc8004InlineCard(built.dataUri);
+  assert.equal(decoded.name, 'GhostWire-BSC-Oracle-Agent');
+  const audit = inspectErc8004Endpoints(decoded);
+  assert.equal(audit.isZeroClearnetAgent, true);
+  assert.equal(audit.clearnetEndpoints.length, 0);
+  assert.equal(audit.nymEndpoints.length, 2);
+
+  // 2. Mixed/leaky agent card exposing an HTTP URL must be flagged as NOT zero-clearnet!
+  const leakyAudit = inspectErc8004Endpoints({
+    services: [
+      { name: 'nym', endpoint: 'nym://abc' },
+      { name: 'http-leak', endpoint: 'https://agent-vps.example.com/mcp' },
+    ],
+  });
+  assert.equal(leakyAudit.isZeroClearnetAgent, false);
+  assert.equal(leakyAudit.clearnetEndpoints.length, 1);
+
+  // 3. Probe canonical ERC-8004 Identity Registry live on BSC Testnet!
+  const rpcCall = async (method, params) => {
+    const r = await fetch('https://bsc-testnet-rpc.publicnode.com', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    const j = await r.json();
+    if (j.error) throw new Error(j.error.message);
+    return j.result;
+  };
+  const regInfo = await probeErc8004RegistryOverTransport(rpcCall, ERC8004_IDENTITY_REGISTRY_BSC);
+  assert.equal(regInfo.registry, '0x8004A818BFB912233c491871b3d84c89A494BD9e');
+  assert.equal(regInfo.deployed, true, 'Canonical ERC-8004 registry must be deployed on BSC Testnet');
+  assert.ok(regInfo.bytecodeBytes >= 45, `Expected deployed proxy/contract bytecode, got ${regInfo.bytecodeBytes} bytes`);
+  assert.ok(regInfo.name.length > 0, `Expected ERC-8004 name(), got empty string`);
+});

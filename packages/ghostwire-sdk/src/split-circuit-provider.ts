@@ -674,6 +674,32 @@ export class GhostWireBnbClient {
       broadcastMixnetMs: Math.round(performance.now() - t0),
     };
   }
+
+  /**
+   * Executes a single read-only JSON-RPC call over Pool A via the 5-hop Nym Sphinx mixnet
+   * with constant 2048B traffic padding (used by ERC-8004 agent discovery & MCP tools).
+   */
+  async readRpcCall(method: string, params: unknown[] = []): Promise<unknown> {
+    let lastErr: unknown;
+    for (const candidateUrl of this.network.readRpcPool) {
+      try {
+        const body = padJsonRpcPayload({ jsonrpc: '2.0', id: 1, method, params }, 2048);
+        const res = await mixFetch(candidateUrl, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body,
+          redirect: 'error',
+          signal: AbortSignal.timeout(this.rpcTimeoutMs),
+        });
+        const json = (await res.json()) as { result?: unknown; error?: { message: string } };
+        if (json.result !== undefined) return json.result;
+        lastErr = new Error(json.error?.message ?? `RPC ${method} failed`);
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+    throw new Error(`Mixnet readRpcCall(${method}) failed across Pool A: ${String(lastErr)}`);
+  }
 }
 
 export function createGhostWireProvider(opts: GhostWireProviderOptions): GhostWireBnbClient {
