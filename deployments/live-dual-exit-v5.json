@@ -1,0 +1,67 @@
+{
+  "version": "5.0.0",
+  "generatedAtIso": "2026-12-26T15:49:44.528Z",
+  "clearnetIpRedacted": "117.5.x.x (redacted)",
+  "dualExitStrictlyDisjoint": true,
+  "totalUnauthorizedClearnetSockets": 0,
+  "circuitA": {
+    "role": "circuitA_read_proof_erc8004",
+    "bootMs": 8849,
+    "exitIp": "91.226.227.188",
+    "exitNode": {
+      "nodeId": 3274,
+      "iprAddress": "7794kF4Qa5cANHyCTKp9NvhdfvCPH8CuHp1qfsQg4vqh.6qZr1kaNnGNKCpFpwbRb27ff9XZvb4k1qhwyksHj1zx9@DpiRwg9TeB2xcBLpvm8d6vaeiXkGJoeJ5iWpSoCAM9Ky",
+      "ip": "91.226.227.188",
+      "location": "NL",
+      "hostname": "node-16.privacymeow.fyi",
+      "ed25519Key": "DpiRwg9TeB2xcBLpvm8d6vaeiXkGJoeJ5iWpSoCAM9Ky"
+    },
+    "postBootClearnetSockets": 0,
+    "mpt": {
+      "blockNumber": 150753433,
+      "stateRoot": "0x1fe6e5ee705abb3007cfb7e18c6702add6b7ecfc101e3e15b3b99eb4db883850",
+      "verified": true,
+      "proofDepth": 8,
+      "crossRpcQuorumAgreed": true,
+      "totalMixnetMs": 36454
+    },
+    "erc8004": {
+      "registry": "0x8004A818BFB912233c491871b3d84c89A494BD9e",
+      "deployed": true,
+      "bytecodeBytes": 130,
+      "name": "AgentIdentity",
+      "symbol": "AGENT",
+      "cardKeccak256": "0xd2ca02c34ce8d1fb26ec89371e3dd0a42b4a51c9be52dea6f666775e274f0e10",
+      "e2eX25519AesGcmVerified": true
+    },
+    "challengeBlockNumber": 150753455,
+    "challengeBlockHash": "0xd99c5b511a581a4472a04bb8a2a0b992f942a33e56811d1bd357ffac2d74646c",
+    "auditorNonce": 2
+  },
+  "circuitB": {
+    "role": "circuitB_broadcast_only",
+    "bootMs": 8525,
+    "exitIp": "38.45.82.84",
+    "exitNode": {
+      "nodeId": 3509,
+      "iprAddress": "2Wh6oxQrW1KYvSPoocnJ6p1UyXB5ZNtxq55DgcCduRWb.F68tctVqEzgYtbp9kbMbjhscXg1FKGbEZfTznaaMyLdw@CpwzfqW5CUX18SRj3wKcK8dDgTMyEpKW1JPVxBwU4MUT",
+      "ip": "38.45.82.84",
+      "location": "CZ",
+      "hostname": "mlada.onchainaustria.at",
+      "ed25519Key": "CpwzfqW5CUX18SRj3wKcK8dDgTMyEpKW1JPVxBwU4MUT"
+    },
+    "postBootClearnetSockets": 0,
+    "dualExitStrictlyDisjoint": true,
+    "attestationBroadcast": {
+      "txHash": "0x082710692d744b68486154026811db7e944e98ddb4e0a19dbbcad6bb99c2d6b3",
+      "from": "0xC98302d93a5F851bC31aFC75877432774B9938fF",
+      "to": "0xA2d16ADa57F94AFB2B0d357c70d08c9b25dc8DC9",
+      "nonceReadEndpoint": "https://bsc-testnet-rpc.publicnode.com",
+      "broadcastEndpoint": "https://data-seed-prebsc-2-s1.bnbchain.org:8545",
+      "endpointsDisjoint": true,
+      "poissonDelayMs": 667,
+      "broadcastMixnetMs": 7687
+    },
+    "transcriptHash": "0x220971a23fc223b4e210b59b901db9b055ecc1b520a4604608f1dbca2d81624a"
+  }
+}

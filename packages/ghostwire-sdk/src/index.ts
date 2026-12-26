@@ -7,6 +7,7 @@ export * from './routing-report.js';
 export * from './tri-transport.js';
 export * from './mpt-verifier.js';
 export * from './erc8004-nym.js';
+export * from './e2e-agent-cipher.js';
 export {
   mixFetch,
   mixGetUrl,

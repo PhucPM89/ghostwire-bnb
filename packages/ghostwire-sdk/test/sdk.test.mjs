@@ -375,3 +375,22 @@ test('GhostWire v4.0: ERC-8004 Zero-Clearnet Nym Agent Card & Live BSC Testnet R
   assert.ok(regInfo.bytecodeBytes >= 45, `Expected deployed proxy/contract bytecode, got ${regInfo.bytecodeBytes} bytes`);
   assert.ok(regInfo.name.length > 0, `Expected ERC-8004 name(), got empty string`);
 });
+
+test('GhostWire v5.0: E2E X25519 + HKDF-SHA256 + AES-256-GCM Encrypted ERC-8004 Agent Envelope (Defeats Hostile Exit IPR)', async () => {
+  const { generateE2EAgentKeyPair, sealE2EAgentPayload, openE2EAgentPayload } = await import('../dist/index.js');
+  const agentKeys = await generateE2EAgentKeyPair();
+  const secretIntent = { action: 'swap', pair: 'BNB/USDT', maxSlippageBps: 25, walletHint: 'stealth-0x1' };
+  const env = await sealE2EAgentPayload(agentKeys.publicKeyRawHex, 'erc8004:bsc:97:agent-42', secretIntent);
+
+  // Ciphertext must never leak plaintext prompt/intent to a compromised Nym Exit IPR!
+  assert.equal(env.ciphertextHex.includes('swap'), false);
+  const opened = await openE2EAgentPayload(agentKeys.privateKeyPkcs8Hex, env);
+  assert.deepEqual(opened, secretIntent);
+
+  // Red-Team Attack A: Compromised Exit IPR flips 1 bit in ciphertext -> AES-GCM auth tag MUST REJECT!
+  const tamperedHex = env.ciphertextHex.slice(0, -2) + ((parseInt(env.ciphertextHex.slice(-2), 16) ^ 0x01).toString(16).padStart(2, '0'));
+  await assert.rejects(() => openE2EAgentPayload(agentKeys.privateKeyPkcs8Hex, { ...env, ciphertextHex: tamperedHex }));
+
+  // Red-Team Attack B: Cross-agent replay (wrong aadAgentId) -> AES-GCM AAD MUST REJECT!
+  await assert.rejects(() => openE2EAgentPayload(agentKeys.privateKeyPkcs8Hex, { ...env, aadAgentId: 'erc8004:bsc:97:agent-99' }));
+});

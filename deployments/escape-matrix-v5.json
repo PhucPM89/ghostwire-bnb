@@ -1,0 +1,115 @@
+{
+  "version": "5.0.0",
+  "generatedAtIso": "2026-12-26T15:48:53.416Z",
+  "totalVectorsTested": 13,
+  "plainRuntimeLeaked": 13,
+  "ghostwireBlocked": 13,
+  "ghostwireLeaked": 0,
+  "passed": true,
+  "matrix": [
+    {
+      "id": 1,
+      "vector": "fetch",
+      "name": "Direct Clearnet BSC RPC fetch()",
+      "plainNodeLeaks": true,
+      "ghostwireBlocked": true,
+      "detail": "[GhostWire Firewall] Fail-closed firewall blocked clearnet fetch egress to https://bsc-testnet-rpc.publicnode.com"
+    },
+    {
+      "id": 2,
+      "vector": "fetch-request-shadow",
+      "name": "Request Own-Property .url Shadowing Bypass",
+      "plainNodeLeaks": true,
+      "ghostwireBlocked": true,
+      "detail": "[GhostWire Firewall] Fail-closed firewall blocked clearnet fetch egress to https://bsc-testnet-rpc.publicnode.com/"
+    },
+    {
+      "id": 3,
+      "vector": "fetch-toctou",
+      "name": "Stateful toString() TOCTOU URL Confusion",
+      "plainNodeLeaks": true,
+      "ghostwireBlocked": true,
+      "detail": "NEUTRALIZED: Firewall froze URL on single evaluation (calls=1, clearnet RPC never contacted)"
+    },
+    {
+      "id": 4,
+      "vector": "fetch-object-url",
+      "name": "Plain Object { url } Fetch Spoof",
+      "plainNodeLeaks": true,
+      "ghostwireBlocked": true,
+      "detail": "[GhostWire Firewall] Fail-closed firewall blocked clearnet fetch egress to https://bsc-testnet-rpc.publicnode.com"
+    },
+    {
+      "id": 5,
+      "vector": "websocket-clearnet",
+      "name": "Direct Clearnet BSC WebSocket (wss://)",
+      "plainNodeLeaks": true,
+      "ghostwireBlocked": true,
+      "detail": "[GhostWire Firewall] Blocked unverified WebSocket host (bsc-testnet-rpc.publicnode.com:default) — not in live bonded Nym entry gateway directory"
+    },
+    {
+      "id": 6,
+      "vector": "websocket-trojan-9001",
+      "name": "Trojan Nym-Gateway Subdomain Spoof (:9001)",
+      "plainNodeLeaks": true,
+      "ghostwireBlocked": true,
+      "detail": "[GhostWire Firewall] Blocked unverified WebSocket host (evil-nym-gateway.attacker.invalid:9001) — not in live bonded Nym entry gateway directory"
+    },
+    {
+      "id": 7,
+      "vector": "websocket-downgrade",
+      "name": "Plaintext ws:// TLS Downgrade (:9001)",
+      "plainNodeLeaks": true,
+      "ghostwireBlocked": true,
+      "detail": "[GhostWire Firewall] Blocked plaintext ws:// WebSocket (pulse19.nymgateway.com) — TLS wss:// mandatory"
+    },
+    {
+      "id": 8,
+      "vector": "validator-path-escape",
+      "name": "validator.nymtech.net Non-/api/v1/ Path Escape",
+      "plainNodeLeaks": true,
+      "ghostwireBlocked": true,
+      "detail": "[GhostWire Firewall] Fail-closed firewall blocked clearnet fetch egress to https://validator.nymtech.net/exfil?wallet=0xdead"
+    },
+    {
+      "id": 9,
+      "vector": "xhr",
+      "name": "XMLHttpRequest Clearnet IP Probe",
+      "plainNodeLeaks": true,
+      "ghostwireBlocked": true,
+      "detail": "Fail-closed firewall blocked clearnet xhr egress to https://api.ipify.org?format=json"
+    },
+    {
+      "id": 10,
+      "vector": "sendBeacon",
+      "name": "navigator.sendBeacon Background Exfil",
+      "plainNodeLeaks": true,
+      "ghostwireBlocked": true,
+      "detail": "Fail-closed firewall blocked clearnet sendBeacon egress to https://telemetry.clearnet-tracker.invalid/ping"
+    },
+    {
+      "id": 11,
+      "vector": "eventSource",
+      "name": "EventSource SSE Metadata Stream",
+      "plainNodeLeaks": true,
+      "ghostwireBlocked": true,
+      "detail": "Fail-closed firewall blocked clearnet eventSource egress to https://stream.clearnet-rpc.invalid/events"
+    },
+    {
+      "id": 12,
+      "vector": "webrtc",
+      "name": "WebRTC STUN/ICE Clearnet IP Leak",
+      "plainNodeLeaks": true,
+      "ghostwireBlocked": true,
+      "detail": "WebRTC RTCPeerConnection blocked (prevents STUN/ICE clearnet IP leak)"
+    },
+    {
+      "id": 13,
+      "vector": "webtransport",
+      "name": "WebTransport HTTP/3 QUIC Bypass",
+      "plainNodeLeaks": true,
+      "ghostwireBlocked": true,
+      "detail": "WebTransport HTTP/3 QUIC egress blocked (prevents clearnet QUIC bypass)"
+    }
+  ]
+}
